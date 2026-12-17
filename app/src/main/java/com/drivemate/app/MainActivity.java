@@ -1224,16 +1224,16 @@ public final class MainActivity extends Activity implements LocationListener {
         speedCluster.setSpeed(0, metricUnits);
         applySpeedDisplay();
         speedCluster.setElevation(dp(6));
-        speedBadgePos = new FrameLayout.LayoutParams(dp(SpeedClusterView.WIDTH_DP), dp(SpeedClusterView.HEIGHT_DP), Gravity.BOTTOM | Gravity.LEFT);
-        speedBadgePos.leftMargin = dp(12);
+        speedBadgePos = new FrameLayout.LayoutParams(dp(SpeedClusterView.WIDTH_DP), dp(SpeedClusterView.HEIGHT_DP), Gravity.BOTTOM | Gravity.RIGHT);
+        speedBadgePos.rightMargin = dp(12);
         frame.addView(speedCluster, speedBadgePos);
         speedBadgeView = speedCluster;
         gpsChip = text("", 12, Color.WHITE, true);
         gpsChip.setPadding(dp(10), dp(4), dp(10), dp(4));
         gpsChip.setVisibility(View.GONE);
         gpsChip.setElevation(dp(6));
-        gpsChipPos = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.LEFT);
-        gpsChipPos.leftMargin = dp(12);
+        gpsChipPos = new FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM | Gravity.RIGHT);
+        gpsChipPos.rightMargin = dp(12);
         frame.addView(gpsChip, gpsChipPos);
         // Long-press the speed circle to mark "something looked wrong here" in the trace (and say it aloud for the recording).
         speedCluster.setOnLongClickListener(markView -> {
@@ -1283,8 +1283,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 Toast.makeText(this, hasPreciseLocationPermission()&&hasEnabledLocationProvider()?"Getting a fresh GPS position…":gpsUnavailableMessage(), Toast.LENGTH_LONG).show();
             }
         });
-        gpsButtonPos = new FrameLayout.LayoutParams(dp(DRIVE_TARGET_DP), dp(DRIVE_TARGET_DP), Gravity.BOTTOM | Gravity.RIGHT);
-        gpsButtonPos.rightMargin = dp(13);
+        gpsButtonPos = new FrameLayout.LayoutParams(dp(DRIVE_TARGET_DP), dp(DRIVE_TARGET_DP), Gravity.BOTTOM | Gravity.LEFT);
+        gpsButtonPos.leftMargin = dp(13);
         frame.addView(followButton, gpsButtonPos);
         drivingCompass=text("N ↑",13,Color.WHITE,true);
         drivingCompass.setGravity(Gravity.CENTER);drivingCompass.setBackground(drivingCard(22));
@@ -1390,9 +1390,10 @@ public final class MainActivity extends Activity implements LocationListener {
         turnCard.setOrientation(LinearLayout.VERTICAL);
         turnCard.setPadding(dp(12), dp(8), dp(12), dp(8));
         turnCard.setOnClickListener(v -> showUpcomingManoeuvres());
-        turnCard.setBackground(drivingCard(18));
+        turnCard.setBackground(drivingCard(28));
         drivingTurnCard = turnCard;
-        LinearLayout.LayoutParams turnCardPos = new LinearLayout.LayoutParams(-1, -2);
+        LinearLayout.LayoutParams turnCardPos = new LinearLayout.LayoutParams(-2, -2);
+        turnCardPos.gravity = Gravity.CENTER_HORIZONTAL;
         turnCardPos.topMargin = dp(6);
         container.addView(turnCard, turnCardPos);
 
@@ -3417,7 +3418,7 @@ public final class MainActivity extends Activity implements LocationListener {
         // The turn card always uses the DriveMate plum with white text and cyan
         // accents, in Light and Dark alike, so it matches the header.
         if (drivingTurnCard != null)
-            drivingTurnCard.setBackground(drivingCard(18));
+            drivingTurnCard.setBackground(drivingCard(28));
         for (TextView caption : tripMetricCaptions) caption.setTextColor(subdued);
         if(tripTimingNote!=null)tripTimingNote.setTextColor(subdued);
         for (TextView value : new TextView[]{tripEtaValue, tripMinutesValue,
