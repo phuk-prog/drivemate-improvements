@@ -27,3 +27,18 @@ Earlier fixes (roundel offset, drive button size, footer wording) are on the Dri
 - Offline route without a TomTom key is still unproven on a phone; test on an emulator with a seeded region.
 - Postcode/address search without a key depends on the phone's GPS choosing an installed region; the failing test used `uk-12-11-2-2`.
 - Speed-limit and lane data belong in Drivemate-map, not here.
+
+## Where each change lives (Drivemate-build)
+| # | Change | Likely file |
+|---|---|---|
+| 1 | One GPS status line; drop duplicate chip | `MainActivity.java` (position-uncertain banner and "GPS weak" chip) |
+| 2 | "Finding GPS…" instead of dashes on the card | `MainActivity.java` (ETA/arrive text while `route` is estimated) |
+| 3 | One-line position banner | `MainActivity.java` (`suspendPositionGuidance` text) |
+| 4 | Group floating controls | `MainActivity.java` (music, sound, recenter, compass buttons) |
+| 5 | Destination label wraps to two lines | `MainActivity.java` (flag label / `destinationInput` size) |
+| 6 | One unit system per screen | `NavigationUnits.java`, `RouteChoices.java` |
+
+## Order of work
+1. Confirm which commit the phone runs against `ui-fixes-screenshot-review`.
+2. Make changes 1 to 3 on a branch in `drivemate-build` (smallest visible wins).
+3. Only then 4 to 6, after a device check.
