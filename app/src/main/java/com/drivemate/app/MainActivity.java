@@ -75,6 +75,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private static final int CYAN_DEEP = Color.rgb(10, 127, 144);
     /** Secondary text on white (6:1). */
     private static final int TEXT_MUTED = Color.rgb(82, 99, 111);
+    /** DriveMate driving palette: plum panels with a violet route on a cream map. Not Waze or TomTom colours. */
+    private static final int PLUM = Color.rgb(42, 14, 79);
 
     private final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
     private final ExecutorService roadContextWorker = DriveWorkers.serial("dm-road-context",DriveWorkers.NORMAL);
@@ -1514,12 +1516,13 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private GradientDrawable drivingCard(int radius){
-        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff123d53,0xff071d31});
-        d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xff397b95);return d;
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3d1a78,0xff2a0e4f});
+        d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xff5a3a92);return d;
     }
-    /** The slim drive bar: white with navy text by day, the navy card with white text at night. */
+    /** The trip strip: a plum card with white text, the same by day and night. */
     private void applyDriveBarColours(boolean night){
-        if(navigationPanel!=null)navigationPanel.setBackground(night?drivingCard(20):rounded(Color.WHITE,22));
+        night=true; // trip strip is plum in both day and night for a consistent DriveMate look
+        if(navigationPanel!=null)navigationPanel.setBackground(drivingCard(20));
         if(tripMetricsRow!=null)tripMetricsRow.setBackground(null);
         int ink=night?Color.WHITE:DARK,muted=night?Color.rgb(191,225,236):TEXT_MUTED;
         for(TextView caption:tripMetricCaptions)caption.setTextColor(muted);
@@ -1932,7 +1935,7 @@ public final class MainActivity extends Activity implements LocationListener {
         Button b = new Button(this);
         b.setText(label); b.setTextSize(18); b.setAllCaps(false); b.setPadding(0, 0, 0, 0);
         b.setMinWidth(dp(DRIVE_TARGET_DP)); b.setMinimumWidth(dp(DRIVE_TARGET_DP)); b.setMinHeight(dp(DRIVE_TARGET_DP)); b.setMinimumHeight(dp(DRIVE_TARGET_DP));
-        GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(DARK);
+        GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(PLUM);
         b.setBackground(shape); b.setTextColor(Color.WHITE); b.setElevation(dp(6));
         b.setContentDescription(description);
         return b;
@@ -3408,10 +3411,10 @@ public final class MainActivity extends Activity implements LocationListener {
         int panel = night ? DARK : Color.WHITE;
         int foreground = night ? Color.WHITE : Color.rgb(25, 48, 62);
         int subdued = night ? Color.rgb(191, 225, 236) : Color.rgb(55, 80, 96);
-        if (navigationPanel != null) navigationPanel.setBackground(active?(night?drivingCard(20):rounded(Color.WHITE,22)):rounded(panel, 22));
+        if (navigationPanel != null) navigationPanel.setBackground(active?drivingCard(20):rounded(panel, 22));
         if (tripMetricsRow != null)
             tripMetricsRow.setBackground(active?null:rounded(night ? DARK : Color.rgb(232, 242, 247), 14));
-        // The turn card always uses the DriveMate navy with white text and cyan
+        // The turn card always uses the DriveMate plum with white text and cyan
         // accents, in Light and Dark alike, so it matches the header.
         if (drivingTurnCard != null)
             drivingTurnCard.setBackground(drivingCard(18));

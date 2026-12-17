@@ -535,7 +535,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
                 animating = true;
             }
             lastDrawAt = now;
-            float[] bg = mix(0xffeef1e9, 0xff132634);
+            float[] bg = mix(0xfff6f0e4, 0xff132634);
             GLES30.glClearColor(bg[0], bg[1], bg[2], 1);
             GLES30.glClearDepthf(1);
             GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT | GLES30.GL_DEPTH_BUFFER_BIT | GLES30.GL_STENCIL_BUFFER_BIT);
@@ -1295,7 +1295,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             float px = f.density * routeBoost(f.tilt);
             double routeZoom=MapLayers.visualZoom(f.zoom,px);
             float[] w=routeWidths,col=routeColours;
-            float[] grey=mix(0xffaeb9bb,0xff516270),blue=mix(0xff0879ff,0xff4a9dff),amber=mix(0xffeaa326,0xfff8b745),red=mix(0xffd7352b,0xffff6557),edge=mix(0xff153e86,0xff102e68),halo=mix(0xfffcffff,0xffc9dcf0);
+            float[] grey=mix(0xffaeb9bb,0xff516270),blue=mix(0xff6a2bff,0xff9b7bff),amber=mix(0xffeaa326,0xfff8b745),red=mix(0xffd7352b,0xffff6557),edge=mix(0xff2a0e4f,0xff1a0a33),halo=mix(0xfffcffff,0xffc9dcf0);
             // The travelled route is a single muted underlay. The remaining route is
             // drawn as three complete layers, so overlapping segments cannot obscure its casing.
             for(int s=0;s<4;s++){w[s]=GpuRoutePolicy.widthDp(routeZoom,1)*px;System.arraycopy(grey,0,col,s*4,4);}
@@ -1924,7 +1924,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
         private void drawHaze(NativeMapView.GpuFrame f) {
             float strength = (float) Math.min(1, (f.tilt - 15) / 35.0) * .85f;
             float band = (float) (height * (.18 + .14 * Math.min(1, (f.tilt - 15) / 35.0)));
-            float[] bg = mix(0xffeef1e9, 0xff132634);
+            float[] bg = mix(0xfff6f0e4, 0xff132634);
             float yb = 1f - 2f * band / height;
             float[] v = {-1, 1, strength, 1, 1, strength, 1, yb, 0, -1, 1, strength, 1, yb, 0, -1, yb, 0};
             FloatBuffer fb = buffer(v.length);
