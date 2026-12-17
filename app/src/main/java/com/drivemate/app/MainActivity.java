@@ -299,6 +299,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private LinearLayout topMapOverlay;
     private LinearLayout searchBar;
     View categoryRow;
+    /** Home, Work and Saved shortcuts, directly under the search bar. */
+    LinearLayout shortcutRow;
     // Preview card: one big time, route options, Start (see buildPreviewCard).
     private LinearLayout previewCard, previewOptions;
     private TextView previewTime, previewArrive, previewSubtitle, previewHint;
@@ -1176,9 +1178,11 @@ public final class MainActivity extends Activity implements LocationListener {
         workPos.setMargins(dp(6), 0, dp(6), 0);
         tiles.addView(workTile, workPos);
         tiles.addView(savedPlaces, new LinearLayout.LayoutParams(0, -2, 1));
+        // Home, Work and Saved sit directly under the search bar, as in Waze and Google Maps.
         LinearLayout.LayoutParams tilesPos = new LinearLayout.LayoutParams(-1, -2);
-        tilesPos.topMargin = dp(2);
-        homePanel.addView(tiles, tilesPos);
+        tilesPos.setMargins(dp(12), dp(4), dp(12), dp(6));
+        shortcutRow = tiles;
+        top.addView(tiles, top.indexOfChild(searchBar) + 1, tilesPos);
 
         TextView recentTitle = text("RECENT", 12, TEXT_MUTED, true);
         recentTitle.setLetterSpacing(.07f);
@@ -1607,6 +1611,8 @@ public final class MainActivity extends Activity implements LocationListener {
             searchBar.setVisibility(navigating ? View.GONE : View.VISIBLE);
         if (categoryRow != null)
             categoryRow.setVisibility(navigating || !homeMode || keyboardOpen ? View.GONE : View.VISIBLE);
+        if (shortcutRow != null)
+            shortcutRow.setVisibility(navigating || !homeMode || keyboardOpen ? View.GONE : View.VISIBLE);
         if (banner != null) banner.setVisibility(navigating ? View.GONE : View.VISIBLE);
         if (previewTurnRow != null)
             previewTurnRow.setVisibility(navigating ? View.GONE : View.VISIBLE);

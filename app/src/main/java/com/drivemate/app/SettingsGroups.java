@@ -18,15 +18,13 @@ final class SettingsGroups {
         Group(String title, boolean developer, int... items) { this.title = title; this.items = items; this.developer = developer; }
     }
 
+    /** Seven groups (was ten): fewer, clearer categories, in the way Google Maps and Waze group their settings. */
     static final Group[] GROUPS = {
-            new Group("Voice and sound", false, 1, 2, 3, 33, 34, 35, 31, 43, 54, 60),
-            new Group("Music", false, 36),
-            new Group("Map and display", false, 38, 6, 7, 14, 23, 30, 52, 53, 56, 57),
-            new Group("Routes and traffic", false, 39, 17, 4, 0, 55, 59, 61),
-            new Group("Speed and hazard alerts", false, 16, 18, 15, 50, 51, 58),
-            new Group("Places and parking", false, 10, 11, 20, 21, 12),
+            new Group("Voice, sound and music", false, 1, 2, 3, 33, 34, 35, 31, 43, 54, 60, 36),
+            new Group("Navigation", false, 39, 17, 4, 0, 55, 59, 61, 10, 11, 20, 21, 12),
+            new Group("Alerts", false, 16, 18, 15, 50, 51, 58),
+            new Group("Map, display and units", false, 38, 6, 7, 14, 23, 30, 52, 53, 56, 57, 5),
             new Group("Offline maps", false, 49, 40, 32, 28, 27, 9),
-            new Group("Units and language", false, 5),
             new Group("About and diagnostics", false, 13, 22, 41, 42, 44, 45, 46, 47, 48),
             new Group("Developer", true, 37, 8, 19, 24, 25, 26, 29),
     };
