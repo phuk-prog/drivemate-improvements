@@ -68,7 +68,7 @@ import java.util.concurrent.ExecutorService;
 public final class MainActivity extends Activity implements LocationListener {
     private static final int LOCATION_PERMISSION = 10;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 13;
-    private DriveSettingsRepository settingsRepository;
+    DriveSettingsRepository settingsRepository;
     static final int DARK = Color.rgb(10, 39, 59);
     static final int CYAN = Color.rgb(7, 214, 235);
     /** DriveMate Cyan Deep: icons and links on white (cyan itself is for navy surfaces). */
@@ -259,9 +259,9 @@ public final class MainActivity extends Activity implements LocationListener {
                 paused ? CYAN : DARK));
         followButton.setTextColor(paused ? DARK : Color.WHITE);
     }
-    private DriveMap vectorMap;
+    DriveMap vectorMap;
     /** Settings → Map and display → Auto-zoom: On (speed and road type), Turns only, Off. */
-    private int autoZoom = NavigationCamera.AUTO_ZOOM_ON;
+    int autoZoom = NavigationCamera.AUTO_ZOOM_ON;
     /** Next manoeuvre is a roundabout, fork or motorway exit: the camera shows it as a flat close-up. */
     private boolean complexJunctionAhead;
     /** Speed limit (m/s) of the route section at this point, NaN when unknown. */
@@ -273,17 +273,18 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     /** Map engine in use (Settings → Map and display → Map engine). */
     private Bundle vectorSavedState;
-    private boolean useLocalMap = true;
-    private boolean vectorRoadsReady;
-    private boolean autoFallback;
+    boolean useLocalMap = true;
+    boolean vectorRoadsReady;
+    boolean autoFallback;
     View speedBadgeView;
     boolean keyboardOpen;
     boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final SettingsController settingsScreen=new SettingsController(this);
     final HomePanelController homeScreen=new HomePanelController(this);
     final DrivingPanelController drivingPanel=new DrivingPanelController(this);
     boolean freeDriving;
-    private boolean advanceSpeedVoice = true;
+    boolean advanceSpeedVoice = true;
     double freeDriveBearing=Double.NaN;
     private final FreeDriveRoadMatch freeRoadMatch=new FreeDriveRoadMatch();
     private final EtaAccuracy etaAccuracy=new EtaAccuracy();
@@ -367,7 +368,7 @@ public final class MainActivity extends Activity implements LocationListener {
     TextView tripTimingNote;
     private NavRoute timingNoteRoute;
     private boolean timingNoteFresh;
-    private SpeedClusterView speedCluster;
+    SpeedClusterView speedCluster;
     /** Street-name pill under the car, as in Waze; empty name hides it. */
     TextView currentRoadPill;
     private FrameLayout.LayoutParams currentRoadPos;
@@ -381,7 +382,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private NavigationSessionRuntime navigationRuntime=new NavigationSessionRuntime();
     private volatile NavigationSessionRuntime.Engines navigationEngines=navigationRuntime.engines();
     private NavigationPositionEngine positionEngine=navigationEngines.position;
-    private final MapReview mapReview = new MapReview();
+    final MapReview mapReview = new MapReview();
     private NavRoute comparisonRoute;
     private boolean comparisonBusy;
     private int reviewGeneration;
@@ -409,14 +410,14 @@ public final class MainActivity extends Activity implements LocationListener {
     private long pendingRouteAtMs;
     private GeoMath.Point pendingRouteOrigin;
     private int pendingSavingSeconds;
-    private volatile int rerouteMode = 1; // 0 automatic, 1 ask first
-    private int speedToleranceMph = 5;
-    private int speedTolerancePct = 0;
-    private int speedLimitMode = SpeedDisplayPolicy.LIMIT_ALWAYS;
-    private boolean lowPowerDriving = false;
-    private String carIconId = "arrow";
-    private boolean pocketMode;
-    private boolean showSpeedCircle = true, trafficOnMap = true, keepScreenOnDriving = true;
+    volatile int rerouteMode = 1; // 0 automatic, 1 ask first
+    int speedToleranceMph = 5;
+    int speedTolerancePct = 0;
+    int speedLimitMode = SpeedDisplayPolicy.LIMIT_ALWAYS;
+    boolean lowPowerDriving = false;
+    String carIconId = "arrow";
+    boolean pocketMode;
+    boolean showSpeedCircle = true, trafficOnMap = true, keepScreenOnDriving = true;
     TextView upcomingSpeedText, upcomingRoadsideText;
     private Button stopButton;
     private Button startButton;
@@ -436,20 +437,20 @@ public final class MainActivity extends Activity implements LocationListener {
     private int themePreference = DrivingDisplayPolicy.DEFAULT_THEME;
     private boolean nightDisplay;
     private boolean themeApplied;
-    private boolean hazardWarningEnabled = true;
-    private boolean speedWarningEnabled = true;
+    boolean hazardWarningEnabled = true;
+    boolean speedWarningEnabled = true;
     /** Master switch for every spoken road warning (Settings → All voice warnings); turn-by-turn directions are separate. */
-    private boolean allWarningsEnabled = true;
+    boolean allWarningsEnabled = true;
     /** Opt-in drive trace for bug reports (Settings → Drive trace for bug reports); off by default. */
-    private boolean driveTraceEnabled;
+    boolean driveTraceEnabled;
     private static final int REQUEST_RECORD_SCREEN = 7410, REQUEST_RECORD_MIC = 7411;
     /** Record my drive: smaller 480p video instead of the readable 720p default. */
-    private boolean recordSmall;
+    boolean recordSmall;
     /** Extruded building blocks on the map (Settings). */
-    private boolean buildings3d = true;
+    boolean buildings3d = true;
     final List<TextView> tripMetricCaptions = new ArrayList<>();
-    private float guidanceVolume = 0.85f;
-    private boolean closeZoom;
+    float guidanceVolume = 0.85f;
+    boolean closeZoom;
     private boolean highDetailOnline = true;
     private double stabilizedAlong = -1;
     private long lastNetworkWarning;
@@ -690,19 +691,19 @@ public final class MainActivity extends Activity implements LocationListener {
     private int highlightedJunctionIndex = -1;
     // Retained for drive-lab diagnostics and UI readiness checks.
     private boolean speechReady;
-    private boolean trafficEnabled = false;
+    boolean trafficEnabled = false;
     private String incidentEnhancementKey="";
     private boolean followLocation = true;
     boolean routing;
     volatile boolean active;
     private String apiKey = "";
     private Destination destination;
-    private volatile NavRoute route;
+    volatile NavRoute route;
     /** When the position stopped matching the route (elapsed ms), or 0. */
     /** The next reroute is because the position stopped matching the route (see planRoute). */
     private boolean rerouteForLostMatch;
     private long lastRouteRequest;
-    private long lastCameraUpdate;
+    long lastCameraUpdate;
     private GeoMath.Point lastCameraCenter;
     private GeoMath.Point displayGps;
     private MapStartupPolicy.Viewport startupMapView;
@@ -891,7 +892,7 @@ public final class MainActivity extends Activity implements LocationListener {
         settings.setBackgroundTintList(android.content.res.ColorStateList.valueOf(
                 Color.rgb(28, 68, 84)));
         settings.setTextColor(Color.WHITE);
-        settings.setOnClickListener(v -> showSettings());
+        settings.setOnClickListener(v -> settingsScreen.showSettings());
         header.addView(settings, new LinearLayout.LayoutParams(dp(48), dp(48)));
         // Slim brand bar: the map gets the space.
         header.setMinimumHeight(dp(48));
@@ -1331,7 +1332,7 @@ public final class MainActivity extends Activity implements LocationListener {
         return vectorMap != null; // Native renderer owns camera, even during loading.
     }
 
-    private void updateMapVisibility(){
+    void updateMapVisibility(){
         if(vectorMap!=null)vectorMap.setVisible(true);
     }
 
@@ -1596,336 +1597,11 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
 
-    /** Every setting's label, in the order {@link #runSetting} handles them. */
-    private String[] settingsLabels() {
-        return new String[] {
-                "Online traffic key · " + (onlineKey().isEmpty() ? "Off" : "On"),
-                voiceMode == DrivingVoicePolicy.SILENT ? "Enable voice guidance" : "Mute voice guidance",
-                "Voice guidance · " + voiceModeName(),
-                "Voice volume · " + Math.round(guidanceVolume * 100) + "%",
-                "Online traffic and routing · "+(trafficEnabled?"On":"Off"),
-                "Units · " + (metricUnits ? "Kilometres, km/h" : "Miles, mph"),
-                "Camera · " + cameraModeName(),
-                closeZoom ? "Zoom in at junctions · On" : "Zoom in at junctions · Off",
-                "Map · "+(vectorMap!=null?vectorMap.geometryDescription():"DriveMate local vector"),
-                "Saved map data and downloads",
-                "Set or change Home",
-                "Set or change Work",
-                "Clear recent destinations",
-                "Help and about DriveMate",
-                "Map theme · " + themeModeName(),
-                "Hazard alerts · " + (hazardWarningEnabled ? "On" : "Off"),
-                "Speed limit alerts · " + (speedWarningEnabled ? "On" : "Off"),
-                "Faster routes · " + (rerouteMode == 0 ? "Automatic" : "Ask first"),
-                "Warn me when over the limit by · " + SpeedDisplayPolicy.toleranceName(speedToleranceMph, speedTolerancePct),
-                "DriveMate map renderer",
-                "Save where I parked",
-                places != null && places.parkedCar() != null
-                        ? "Find my parked car" : "Find my parked car · none saved",
-                "Share diagnostics (no location included)",
-                "3D buildings · " + (buildings3d ? "On" : "Off"),
-                "DriveMate routing and search",
-                "Journey map review · " + mapReview.snapshot().size() + " findings",
-                "Independent map survey drafts",
-                "Route areas on this phone",
-                "Full UK map for offline use",
-                "DriveMate original stack · Wells pilot",
-                "Free driving · "+(freeDriving?"On":"Off"),
-                "Advance speed-limit voice · "+(advanceSpeedVoice?"On":"Off"),
-                "Download map areas · faster, works offline",
-                "Play navigation voice through · " + VoiceRouting.label(voiceOutputMode()),
-                "While the voice speaks · " + (voicePausesMusic ? "Pause music" : "Lower music"),
-                "Test navigation voice",
-                "Music controls · " + (MusicControl.accessGranted(this) ? "On" : "Off · allow notification access"),
-                "Map debug overlay · " + (mapDebug ? "On" : "Off"),
-                "Auto-zoom · " + NavigationCamera.autoZoomName(autoZoom),
-                "Avoid roads · " + settingsRepository.routePreferences().summary(),
-                mapAgeLabel(),
-                "Crash reports · " + (settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false) ? "On (kept on this phone)" : "Off"),
-                "Report a problem · " + ProblemReport.read(problemFile()).size() + " saved",
-                "All voice warnings · " + (allWarningsEnabled ? "On" : "Off"),
-                "Drive trace for bug reports · " + (driveTraceEnabled ? "On" : "Off"),
-                "Share last drive trace",
-                "Record my drive · " + (DriveRecorderService.isRecording() ? "Recording · tap to stop" : "Start"),
-                "Share drive recording (video, app voice, trace)",
-                "Recording size · " + (recordSmall ? "Small (480p)" : "Clear (720p)"),
-                "UK long-distance routes · " + (CoreDownload.installed(coreFolder()) ? "Installed" : "Not installed"),
-                "Speed circle · " + (showSpeedCircle ? "On" : "Off"),
-                "Speed limit sign · " + SpeedDisplayPolicy.modeName(speedLimitMode),
-                "Traffic colours on the map · " + (trafficOnMap ? "On" : "Off"),
-                "Keep screen on while driving · " + (keepScreenOnDriving ? "On" : "Off"),
-                "Less chatty voice · " + (DrivingVoicePolicy.lessChatty ? "On" : "Off"),
-                "Top speed of your vehicle · " + VehicleSpeedCap.label(VehicleSpeedCap.capKmh, metricUnits),
-                "Low power driving screen · " + (lowPowerDriving ? "On" : "Off"),
-                "Car icon · " + CarIcons.NAMES[CarIcons.indexOf(carIconId)],
-                "Alert types · " + alertTypesSummary(),
-                "Our time estimates on your trips",
-                "Pocket mode (screen can switch off) · " + (pocketMode ? "On" : "Off"),
-                "Vehicle height for low bridges · " + (LowBridge.vehicleHeightM > 0 ? LowBridge.vehicleHeightM + " m" : "Off"),
-                "Download maps on Wi-Fi only · " + (MapNetworkPolicy.wifiOnly(this) ? "On" : "Off · mobile data allowed"),
-                "Storage used by maps"
-        };
-    }
-
-    private void runSetting(int which) {
-        switch (which) {
-                        case 0: showKeyDialog(); break;
-                        case 1:
-                            setVoiceMode(voiceMode == DrivingVoicePolicy.SILENT
-                                    ? DrivingVoicePolicy.NORMAL : DrivingVoicePolicy.SILENT);
-                            break;
-                        case 2: selectVoiceMode(); break;
-                        case 3: selectSpeechVolume(); break;
-                        case 4:
-                            configureIncidentEnhancement();
-                            break;
-                        case 5:
-                            metricUnits = !metricUnits; RouteMessages.metric = metricUnits;
-                            if(vectorMap!=null && route!=null)vectorMap.setRouteEvents(route.speedSections,trafficOnMap&&route.trafficFresh(System.currentTimeMillis())?route.trafficSections:Collections.emptyList(),metricUnits,route.trafficFetchedAtMs);if(vectorMap!=null && route!=null)vectorMap.setLanes(route.laneSections);
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("metric_units", metricUnits).apply();
-                            if (currentLocation != null) {
-                                speedCluster.setSpeed(currentLocation.getSpeed(), metricUnits);
-                                if (active) updateGuidance(currentLocation);
-                            }
-                            if (route != null && !active) showPreview(route);
-                            break;
-                        case 6: selectCameraMode(); break;
-                        case 7:
-                            closeZoom = !closeZoom;
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("close_zoom", closeZoom).apply();
-                            lastCameraUpdate = 0;
-                            if (active && currentLocation != null) updateGuidance(currentLocation);
-                            break;
-                        case 8:
-                            if (vectorMap == null) {
-                                Toast.makeText(this,
-                                        "DriveMate local map is unavailable on this device",
-                                        Toast.LENGTH_LONG).show();
-                                break;
-                            }
-                            if (autoFallback && useLocalMap) {
-                                // A single tap retries DriveMate Map rather than
-                                // silently selecting the same TomTom fallback.
-                                autoFallback = false;
-                                vectorRoadsReady = false;
-                                setStatus("Retrying DriveMate streets…");
-                            } else {
-                                useLocalMap = true;
-                                autoFallback = false;
-                                vectorRoadsReady = vectorMap.hasRenderedRoads();
-                            }
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("drivemate_vector_map", useLocalMap).apply();
-                            updateMapVisibility();
-                            if (useLocalMap && currentLocation != null) {
-                                vectorMap.setCamera(gpsPoint(currentLocation),
-                                        vectorMap.currentZoom(), 0);
-                                vectorMap.prefetch(gpsPoint(currentLocation));
-                            }
-                            break;
-                        case 9:
-                            String stats = vectorMap == null ? "Local vector map unavailable"
-                                    : vectorMap.cacheStats();
-                            new AlertDialog.Builder(this).setTitle("DriveMate nearby map cache")
-                                    .setMessage(stats + "\n\nMaps are cached privately on your phone (up to 180 MB of street tiles). "
-                                            + "An approximately " + (metricUnits ? "20–30 km" : "12–19 mile") + " area is prefetched on Wi-Fi or mobile data "
-                                            + "around a GPS fix. Online use fetches missing tiles individually. "
-                                            + "Native routing uses the verified packaged regional graph. "
-                                            + "Map data © OpenStreetMap contributors, ODbL 1.0.")
-                                    .setPositiveButton("Prefetch nearby", (d, button) -> {
-                                        if (vectorMap != null && currentLocation != null)
-                                            vectorMap.prefetch(gpsPoint(currentLocation));
-                                    })
-                                    .setNegativeButton("Close", null).show();
-                            break;
-                        case 10: configureQuickDestination(true); break;
-                        case 11: configureQuickDestination(false); break;
-                        case 12:
-                            new AlertDialog.Builder(this).setTitle("Clear recent destinations?")
-                                    .setMessage("Favourites, Home and Work will be kept.")
-                                    .setPositiveButton("Clear", (d, w) -> {
-                                        places.clearRecent();
-                                        homeScreen.refreshHomePanel();
-                                        refreshSearchSuggestions();
-                                    }).setNegativeButton("Cancel", null).show();
-                            break;
-                        case 13:
-                            new AlertDialog.Builder(this).setTitle("DriveMate v" + installedVersionName())
-                                    .setMessage(AppHelp.ABOUT)
-                                    .setNeutralButton("Using DriveMate",(helpDialog,helpAction)->new AlertDialog.Builder(this)
-                                            .setTitle("Using DriveMate").setMessage(AppHelp.GUIDE)
-                                            .setPositiveButton("Close",null).show())
-                                    .setPositiveButton("OK", null).show();
-                            break;
-                        case 14: selectThemeMode(); break;
-                        case 15:
-                            hazardWarningEnabled = !hazardWarningEnabled;
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("hazard_voice_alerts", hazardWarningEnabled).apply();
-                            break;
-                        case 16:
-                            speedWarningEnabled = !speedWarningEnabled;
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("speed_voice_alerts", speedWarningEnabled).apply();
-                            break;
-                        case 17: selectRerouteMode(); break;
-                        case 18: selectSpeedTolerance(); break;
-                        case 19:
-                            if(!active) startActivity(new Intent(this,NativeMapPreviewActivity.class));
-                            else Toast.makeText(this,"Stop navigation before opening map preview",Toast.LENGTH_SHORT).show();
-                            break;
-                        case 20: promptSaveParking(); break;
-                        case 21: showParkedCar(); break;
-                        case 22: shareDiagnostics(); break;
-                        case 23:
-                            toggleBuildings3d(true);
-                            break;
-                        case 24: configureIndependent(); break;
-                        case 25: showMapReview(); break;
-                        case 26: showSurveyNotes(); break;
-                        case 27: showOfflineRouting(); break;
-                        case 28: showOfflineDisplay(); break;
-                        case 29: if(!active) DmPilotScreen.show(this); break;
-                        case 30: toggleFreeDriving(); break;
-                        case 31: advanceSpeedVoice=!advanceSpeedVoice;
-                            settingsRepository.preferences().edit().putBoolean("advance_speed_voice",advanceSpeedVoice).apply(); break;
-                        case 32: showMapAreas(); break;
-                        case 33: selectVoiceOutput(); break;
-                        case 34: voicePausesMusic = !voicePausesMusic;
-                            settingsRepository.preferences().edit().putBoolean("voice_pauses_music", voicePausesMusic).apply(); break;
-                        case 35: testVoice(); break;
-                        case 36: homeScreen.openMusicAccess(); break;
-                        case 37: mapDebug = !mapDebug; if (vectorMap != null) vectorMap.setDebug(mapDebug); break;
-                        case 38:
-                            autoZoom = (autoZoom + 1) % 3;
-                            settingsRepository.preferences().edit().putInt("auto_zoom", autoZoom).apply();
-                            lastCameraUpdate = 0;
-                            break;
-                        case 39: showRouteAvoidance(); break;
-                        case 40: showMapFreshness(); break;
-                        case 41: showCrashReports(); break;
-                        case 42: showProblemReport(); break;
-                        case 44: toggleDriveTrace(); break;
-                        case 45: shareDriveTrace(); break;
-                        case 46: toggleDriveRecording(); break;
-                        case 47: shareDriveRecording(); break;
-                        case 48:
-                            recordSmall = !recordSmall;
-                            settingsRepository.preferences().edit().putBoolean("record_small", recordSmall).apply();
-                            break;
-                        case 49: showCoreDownload(); break;
-                        case 50:
-                            toggleSpeedCircle();
-                            break;
-                        case 51:
-                            speedLimitMode = SpeedDisplayPolicy.nextMode(speedLimitMode);
-                            settingsRepository.preferences().edit().putInt("speed_limit_mode", speedLimitMode).apply();
-                            applySpeedDisplay();
-                            break;
-                        case 52:
-                            toggleTrafficOnMap();
-                            break;
-                        case 53:
-                            keepScreenOnDriving = !keepScreenOnDriving;
-                            settingsRepository.preferences().edit().putBoolean("keep_screen_on_driving", keepScreenOnDriving).apply();
-                            if (active) {
-                                if (PocketMode.keepScreenOn(keepScreenOnDriving, pocketMode)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                            }
-                            break;
-                        case 54:
-                            DrivingVoicePolicy.lessChatty = !DrivingVoicePolicy.lessChatty;
-                            settingsRepository.preferences().edit().putBoolean("voice_less_chatty", DrivingVoicePolicy.lessChatty).apply();
-                            break;
-                        case 55: {
-                            final int[] caps = VehicleSpeedCap.choices(metricUnits);
-                            String[] names = new String[caps.length];
-                            int checked = 0;
-                            for (int i = 0; i < caps.length; i++) { names[i] = VehicleSpeedCap.label(caps[i], metricUnits); if (caps[i] == VehicleSpeedCap.capKmh) checked = i; }
-                            new AlertDialog.Builder(this).setTitle("Top speed of your vehicle")
-                                    .setSingleChoiceItems(names, checked, (dlg, w) -> {
-                                        VehicleSpeedCap.capKmh = caps[w];
-                                        settingsRepository.preferences().edit().putInt("max_vehicle_speed_kmh", caps[w]).apply();
-                                        dlg.dismiss();
-                                    }).setNegativeButton("Cancel", null).show();
-                            break;
-                        }
-                        case 60:
-                            pocketMode = !pocketMode;
-                            settingsRepository.preferences().edit().putBoolean("pocket_mode", pocketMode).apply();
-                            if (active) {
-                                if (PocketMode.keepScreenOn(keepScreenOnDriving, pocketMode)) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                                setVoiceMode(PocketMode.voiceFor(voiceMode, pocketMode));
-                            }
-                            break;
-                        case 61: {
-                            final String[] names = {"Off", "2.0 m", "2.4 m", "2.7 m", "3.0 m", "3.5 m", "4.0 m"};
-                            final float[] values = {0f, 2.0f, 2.4f, 2.7f, 3.0f, 3.5f, 4.0f};
-                            new AlertDialog.Builder(this).setTitle("Vehicle height for low bridges").setItems(names, (dd, pick) -> {
-                                LowBridge.vehicleHeightM = values[pick];
-                                settingsRepository.preferences().edit().putFloat("vehicle_height_m", values[pick]).apply();
-                            }).show();
-                            break;
-                        }
-                        case 59:
-                            try {
-                                new AlertDialog.Builder(this).setTitle("Our time estimates")
-                                        .setMessage(EtaScorecard.summary(EtaAccuracy.read(new java.io.File(getFilesDir(), "eta-accuracy.jsonl"))))
-                                        .setPositiveButton("Done", null).show();
-                            } catch (java.io.IOException e) { showError("Could not read the trip log."); }
-                            break;
-                        case 58:
-                            showAlertTypes();
-                            break;
-                        case 56:
-                            lowPowerDriving = !lowPowerDriving;
-                            settingsRepository.preferences().edit().putBoolean("low_power_driving", lowPowerDriving).apply();
-                            applyLowPower();
-                            break;
-                        case 57:
-                            carIconId = CarIcons.next(carIconId);
-                            CarIcons.style = CarIcons.indexOf(carIconId);
-                            if (vectorMap != null) vectorMap.view().postInvalidate();
-                            settingsRepository.preferences().edit().putString(CarIcons.PREF, carIconId).apply();
-                            break;
-                        case 43:
-                            allWarningsEnabled = !allWarningsEnabled;
-                            settingsRepository.preferences().edit()
-                                    .putBoolean("all_voice_warnings", allWarningsEnabled).apply();
-                            break;
-                        case 62: {
-                            boolean on = !MapNetworkPolicy.wifiOnly(this);
-                            MapNetworkPolicy.setWifiOnly(this, on);
-                            setStatus(on ? "Maps download on Wi-Fi only" : "Maps may download on mobile data (not roaming)");
-                            break;
-                        }
-                        case 63: showStorageSummary(); break;
-                        default: break;
-        }
-    }
-
-    /** Sizes of the downloaded map and route data, worked out off the main thread. */
-    private void showStorageSummary() {
-        setStatus("Measuring map storage…");
-        new Thread(() -> {
-            final String text = StorageSummary.describe(getFilesDir(), getCacheDir());
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                new AlertDialog.Builder(this).setTitle("Storage used by maps").setMessage(text)
-                        .setPositiveButton("Manage map areas", (d, w) -> showMapAreas())
-                        .setNegativeButton("Close", null).show();
-            });
-        }, "dm-storage-summary").start();
-    }
-
     private String appVersionName() {
         try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception e) { return "unknown"; }
     }
 
-    private java.io.File problemFile() { return new java.io.File(getFilesDir(), "problem-reports.txt"); }
+    java.io.File problemFile() { return new java.io.File(getFilesDir(), "problem-reports.txt"); }
 
     private java.io.File driveTraceFile() { return new java.io.File(getFilesDir(), "drive-trace.csv"); }
 
@@ -1934,7 +1610,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Settings → Drive trace for bug reports: opt-in, kept on this phone, shared only when the driver chooses. */
-    private void toggleDriveTrace() {
+    void toggleDriveTrace() {
         if (driveTraceEnabled) {
             driveTraceEnabled = false;
             settingsRepository.preferences().edit().putBoolean(DriveTrace.PREF_ENABLED, false).apply();
@@ -2018,7 +1694,7 @@ public final class MainActivity extends Activity implements LocationListener {
         else DriveTrace.end();
     }
 
-    private void shareDriveTrace() {
+    void shareDriveTrace() {
         DriveTrace.flush();
         String text = DriveTrace.export(driveTraceFile());
         if (text.isEmpty()) {
@@ -2031,7 +1707,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Settings → Record my drive: screen, cabin sound and the GPS trace start together from one tap. */
-    private void toggleDriveRecording() {
+    void toggleDriveRecording() {
         if (DriveRecorderService.isRecording()) { stopDriveRecording(); return; }
         new AlertDialog.Builder(this).setTitle("Record my drive?")
                 .setMessage("One tap records your screen, the sound DriveMate itself plays (the voice prompts, not the microphone) and the GPS trace together, on this phone only. "
@@ -2080,7 +1756,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }, delayMs);
     }
 
-    private void shareDriveRecording() {
+    void shareDriveRecording() {
         DriveTrace.flush();
         java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
         java.io.File video = DriveRecorderService.latest(this);
@@ -2110,7 +1786,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Settings → Report a problem (B10): only when parked and not guiding; kept on this phone, shared only on request. */
-    private void showProblemReport() {
+    void showProblemReport() {
         final Location here = currentLocation;
         final boolean speedKnown = here != null && here.hasSpeed();
         if (!ProblemReport.canReport(active, speedKnown, speedKnown ? here.getSpeed() : 0)) {
@@ -2148,7 +1824,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Settings → Crash reports: opt-in, stored only on this phone; the driver chooses whether to share. */
-    private void showCrashReports() {
+    void showCrashReports() {
         final boolean on = settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false);
         final java.io.File file = DriveMateApplication.crashFile(this);
         final java.util.List<String> records = CrashLog.read(file);
@@ -2164,7 +1840,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 .show();
     }
 
-    private void showRouteAvoidance(){
+    void showRouteAvoidance(){
         if(active||routing||route!=null){
             Toast.makeText(this,"End or clear the current route before changing road avoidance",Toast.LENGTH_LONG).show();
             return;
@@ -2188,7 +1864,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     MusicControl musicControl;
     /** Developer overlay: tile zoom, tiles loaded/missing/trimmed, points, overlay and draw time. */
-    private boolean mapDebug;
+    boolean mapDebug;
     LinearLayout musicHomeBar, musicDriveBar;
     double musicUntilTurn = -1;
 
@@ -2302,11 +1978,6 @@ public final class MainActivity extends Activity implements LocationListener {
         handleExternalIntent(intent);
     }
 
-    private void showSettings() {
-        SettingsScreen.show(this, this::settingsLabels, this::runSetting,
-                settingsRepository.preferences());
-    }
-
     private String ownEndpoint(){return "";}
     private boolean localRouting(){return true;}
     private boolean ownRouting(){return true;}
@@ -2320,11 +1991,11 @@ public final class MainActivity extends Activity implements LocationListener {
             return MapFreshness.ageLine(MapFreshness.ageDays(catalog.sourceTimestamp,System.currentTimeMillis()));
         }catch(Exception unknown){return null;}
     }
-    private String mapAgeLabel(){
+    String mapAgeLabel(){
         String line=mapAgeLine();
         return "Map age and updates"+(line==null?"":line.replace("Map data is"," \u00b7"));
     }
-    private void showMapFreshness(){
+    void showMapFreshness(){
         MapCatalog.Snapshot catalog=MapCatalog.current(this);
         DriveTileServer.Release activeMap=DriveTileServer.release(this);
         SharedPreferences checks=getSharedPreferences("map_freshness",MODE_PRIVATE);
@@ -2367,7 +2038,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 });});
             }).setNegativeButton("Close",null).show();
     }
-    private void showOfflineRouting(){
+    void showOfflineRouting(){
         if(active||route!=null||routing||downloadingLocalPack){showError("End navigation and wait for current downloads first.");return;}
         NativeRegionPacks packs=new NativeRegionPacks(this);
         try{
@@ -2445,10 +2116,10 @@ public final class MainActivity extends Activity implements LocationListener {
             });
         });
     }
-    private java.io.File coreFolder(){return new java.io.File(getFilesDir(),CoreRouter.FOLDER);}
+    java.io.File coreFolder(){return new java.io.File(getFilesDir(),CoreRouter.FOLDER);}
 
     /** The long-distance routing files: offer to download them, or to remove them. */
-    private void showCoreDownload(){
+    void showCoreDownload(){
         if(downloadingLocalPack){showError("Wait for the current download to finish.");return;}
         final java.io.File folder=coreFolder();
         final long size=CoreDownload.INSTALLED_BYTES;
@@ -2486,7 +2157,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Free map areas: pick a region to download full road detail onto the phone (resumable, verified). */
-    private void showMapAreas(){
+    void showMapAreas(){
         if(downloadingLocalPack){showError("Wait for the current download to finish.");return;}
         setStatus("Loading map areas…");
         packWorker.execute(()->{
@@ -2518,7 +2189,7 @@ public final class MainActivity extends Activity implements LocationListener {
             });
         });
     }
-    private void showOfflineDisplay(){
+    void showOfflineDisplay(){
         if(active||route!=null||routing||downloadingLocalPack){showError("End navigation and wait for current downloads first.");return;}
         LocalRoutingPack pack=new LocalRoutingPack(this);
         new AlertDialog.Builder(this).setTitle("Full UK offline visual map")
@@ -2531,7 +2202,7 @@ public final class MainActivity extends Activity implements LocationListener {
             }).setNegativeButton("Close",null).show();
     }
     private boolean comparisonPermitted(){return false;}
-    private void configureIndependent(){showOfflineRouting();}
+    void configureIndependent(){showOfflineRouting();}
     private List<Destination> providerSearch(String query,GeoMath.Point near)throws Exception{
         List<Destination> found=NativeFirst.choose(()->localSearch(query,near),
                 ()->OnlineFirst.search(onlineKey(),query,near,hasNetwork()));
@@ -2566,12 +2237,12 @@ public final class MainActivity extends Activity implements LocationListener {
         }finally{tiles.close();}
     }
     /** The saved TomTom key, only when the owner has consented to online search and routing. */
-    private String onlineKey(){
+    String onlineKey(){
         // A saved key is the owner's opt-in: "Disable" in the key dialog removes it.
         return NativeEnhancementPolicy.enabled(settingsRepository.preferences().getBoolean("incident_enhancement_consent",false),incidentEnhancementKey)?incidentEnhancementKey:"";
     }
     private void requestComparison(){/* Native-only: no external comparison requests. */}
-    private void showMapReview(){
+    void showMapReview(){
         if(active || currentLocation==null || !currentLocation.hasSpeed() || currentLocation.getSpeed()>=0.5f || LocationTime.ageMillis(currentLocation)>10000){showError("Review map differences only after ending navigation and parking safely.");return;}
         List<MapReview.Finding> items=mapReview.snapshot();
         if(items.isEmpty()){new AlertDialog.Builder(this).setTitle("Journey map review").setMessage("No comparable differences recorded. Comparison requires an authorised TomTom connection and aligned road data.").setPositiveButton("Close",null).show();return;}
@@ -2581,7 +2252,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean safelyParked(){
         return !active&&currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()<0.5f&&LocationTime.ageMillis(currentLocation)<10000;
     }
-    private void showSurveyNotes(){
+    void showSurveyNotes(){
         if(!safelyParked()){showError("Review surveys only when safely parked.");return;}
         SurveyNotes notes=new SurveyNotes(this);List<String> saved=notes.list();
         new AlertDialog.Builder(this).setTitle("Independent map survey drafts")
@@ -2617,7 +2288,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** Always display the version installed in Android's package metadata.
      * Avoid hard-coded labels that stay stale after a signed APK update. */
-    private String installedVersionName() {
+    String installedVersionName() {
         try {
             String version = getPackageManager()
                     .getPackageInfo(getPackageName(), 0).versionName;
@@ -2628,7 +2299,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
 
-    private String voiceModeName() {
+    String voiceModeName() {
         return new String[]{"Full", "Normal", "Alerts only", "Silent"}[voiceMode];
     }
 
@@ -2655,7 +2326,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     // ---- In-drive quick settings (Category 2, Q13): big rows, each change applies at once ----
     /** Category 14 (Q34): low-power picture when the driver asked for it, or the battery is low and not charging. */
-    private void applyLowPower() {
+    void applyLowPower() {
         if (vectorMap == null) return;
         int pct = -1; boolean charging = false;
         try {
@@ -2680,7 +2351,7 @@ public final class MainActivity extends Activity implements LocationListener {
         RouteRoadsideAwareness.hiddenKinds = hidden; RouteRoadsideAwareness.silentKinds = silent;
     }
 
-    private String alertTypesSummary() {
+    String alertTypesSummary() {
         int off = 0;
         for (String k : RoadAlertChoices.KINDS) {
             if (!RoadAlertChoices.showOnMap(settingsRepository.preferences(), k)) off++;
@@ -2690,7 +2361,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Category 8 (Q23, Q28): each kind of road alert can be shown on the map and spoken, separately. */
-    private void showAlertTypes() {
+    void showAlertTypes() {
         final String[] names = {"Speed cameras", "School zones", "Crossings", "Complex junctions", "Roadworks", "Hazards"};
         final android.content.SharedPreferences prefs = settingsRepository.preferences();
         final String[] labels = new String[RoadAlertChoices.KINDS.length * 2];
@@ -2709,7 +2380,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setPositiveButton("Done", null).show();
     }
 
-    private void toggleBuildings3d(boolean toast) {
+    void toggleBuildings3d(boolean toast) {
         buildings3d = !buildings3d;
         settingsRepository.preferences().edit().putBoolean("buildings_3d", buildings3d).apply();
         if (vectorMap != null) vectorMap.setBuildings3D(buildings3d);
@@ -2718,13 +2389,13 @@ public final class MainActivity extends Activity implements LocationListener {
                 : "Flat building outlines", Toast.LENGTH_SHORT).show();
     }
 
-    private void toggleSpeedCircle() {
+    void toggleSpeedCircle() {
         showSpeedCircle = !showSpeedCircle;
         settingsRepository.preferences().edit().putBoolean("show_speed_circle", showSpeedCircle).apply();
         applySpeedDisplay();
     }
 
-    private void toggleTrafficOnMap() {
+    void toggleTrafficOnMap() {
         trafficOnMap = !trafficOnMap;
         settingsRepository.preferences().edit().putBoolean("traffic_on_map", trafficOnMap).apply();
         if (vectorMap != null && route != null)
@@ -2890,7 +2561,7 @@ public final class MainActivity extends Activity implements LocationListener {
         setVoiceMode((voiceMode + 1) % 4);
     }
 
-    private void selectVoiceMode() {
+    void selectVoiceMode() {
         new AlertDialog.Builder(this).setTitle("Voice guidance")
                 .setSingleChoiceItems(new String[]{
                         "Full · early, approach and turn",
@@ -2903,11 +2574,11 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private String cameraModeName() {
+    String cameraModeName() {
         return new String[]{"Auto 3D", "2D direction up", "2D north up", "Immersive 3D"}[cameraMode];
     }
 
-    private void selectCameraMode() {
+    void selectCameraMode() {
         new AlertDialog.Builder(this).setTitle("Navigation camera")
                 .setSingleChoiceItems(new String[]{
                         "Automatic 3D · adaptive tilt and zoom",
@@ -2920,7 +2591,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private void selectRerouteMode() {
+    void selectRerouteMode() {
         new AlertDialog.Builder(this).setTitle("Faster-route suggestions")
                 .setSingleChoiceItems(new String[]{
                         "Automatic · switch for substantial estimated savings",
@@ -2938,13 +2609,13 @@ public final class MainActivity extends Activity implements LocationListener {
         return SpeedDisplayPolicy.toleranceMph(speedToleranceMph, speedTolerancePct, limitKmh / 1.609344);
     }
 
-    private void applySpeedDisplay() {
+    void applySpeedDisplay() {
         if (speedCluster == null) return;
         speedCluster.setShowSpeed(showSpeedCircle);
         speedCluster.setLimitMode(speedLimitMode);
     }
 
-    private void selectSpeedTolerance() {
+    void selectSpeedTolerance() {
         final String[] labels = {"0 mph", "3 mph", "5 mph", "7 mph", "10 mph", "15 mph", "5% over the limit", "10% over the limit", "15% over the limit"};
         final int[] values = {0, 3, 5, 7, 10, 15, 0, 0, 0};
         final int[] percents = {0, 0, 0, 0, 0, 0, 5, 10, 15};
@@ -2962,11 +2633,11 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private String themeModeName() {
+    String themeModeName() {
         return DrivingDisplayPolicy.themeName(themePreference);
     }
 
-    private void selectThemeMode() {
+    void selectThemeMode() {
         int[] order = DrivingDisplayPolicy.THEME_MENU;
         int checked = 0;
         for (int i = 0; i < order.length; i++) if (order[i] == themePreference) checked = i;
@@ -3038,7 +2709,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
 
-    private void selectSpeechVolume() {
+    void selectSpeechVolume() {
         SeekBar slider = new SeekBar(this);
         slider.setMax(100);
         slider.setProgress(Math.round(guidanceVolume * 100));
@@ -3144,7 +2815,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void configureQuickDestination(boolean home) {
+    void configureQuickDestination(boolean home) {
         String label = home ? "Home" : "Work";
         EditText entry = new EditText(this);
         entry.setSingleLine(true);
@@ -3229,7 +2900,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void showKeyDialog(){configureIncidentEnhancement();}
+    void showKeyDialog(){configureIncidentEnhancement();}
 
     private void configureTiles(){updateMapVisibility();}
 
@@ -3237,7 +2908,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(vectorMap!=null)vectorMap.setTraffic(trafficEnabled);
         if(!trafficEnabled)clearLiveIncidents();
     }
-    private void configureIncidentEnhancement(){
+    void configureIncidentEnhancement(){
         if(active||routing){showError("Stop safely before changing optional traffic settings.");return;}
         EditText input=new EditText(this);input.setSingleLine(true);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -3627,7 +3298,7 @@ public final class MainActivity extends Activity implements LocationListener {
         // Nothing is said when a new limit starts: the sign on the map shows it (same as on a route).
         freeLastLimit=match.kmh;freeLastLimitAt=now;
     }
-    private void toggleFreeDriving(){
+    void toggleFreeDriving(){
         if(active||route!=null||routing){Toast.makeText(this,"End the route before using free driving.",Toast.LENGTH_SHORT).show();return;}
         freeDriving=!freeDriving;
         resubscribeLocationForMode();
@@ -4189,7 +3860,7 @@ public final class MainActivity extends Activity implements LocationListener {
         });
     }
 
-    private void showPreview(NavRoute calculated) {
+    void showPreview(NavRoute calculated) {
         active = false;
         applyHighDetailPolicy();
         if(!resumingTrip){navigationRuntime.driving(false);NavigationService.stop(this,navigationRuntime);}
@@ -4504,7 +4175,7 @@ public final class MainActivity extends Activity implements LocationListener {
      * car arrow. No coordinates, addresses or destination names are included,
      * and nothing is sent unless the driver picks an app to share it with.
      */
-    private void shareDiagnostics() {
+    void shareDiagnostics() {
         DiagnosticsReport.Snapshot s = new DiagnosticsReport.Snapshot();
         s.appVersion = installedVersionName();
         s.androidSdk = Build.VERSION.SDK_INT;
@@ -4550,7 +4221,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Settings → "Save where I parked": only saves a precise, stationary GPS fix. */
-    private void promptSaveParking() {
+    void promptSaveParking() {
         if (currentLocation == null || !ArrivalPolicy.canSaveParking(
                 currentLocation.hasAccuracy() ? currentLocation.getAccuracy() : Float.MAX_VALUE,
                 currentLocation.hasSpeed() ? currentLocation.getSpeed() : Float.MAX_VALUE,
@@ -4565,7 +4236,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 .setNegativeButton("Cancel", null).show();
     }
 
-    private void showParkedCar() {
+    void showParkedCar() {
         GeoMath.Point saved = places.parkedCar();
         if (saved == null) {
             Toast.makeText(this, "No saved parking position", Toast.LENGTH_SHORT).show();
@@ -4953,7 +4624,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void updateGuidance(Location fix){
+    void updateGuidance(Location fix){
         // The trip engine (DetachedNavigation) processes every fix and publishes the result to engineScreen,
         // which draws it with renderGuidance. The screen makes no guidance decisions of its own.
         if(active&&fix!=null)navigationRuntime.engineFix(fix);
@@ -5622,7 +5293,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 .show();
     }
 
-    private void setStatus(String message) {
+    void setStatus(String message) {
         if (banner != null) banner.setText(message);
         if (previewHint != null && previewShowing && countdownLeft < 0) previewHint.setText(message);
     }
@@ -5653,7 +5324,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void speak(String message) { speak(message, VoiceQueue.INFO); }
 
-    private boolean voicePausesMusic;
+    boolean voicePausesMusic;
 
     /** Voice is playing, from text-to-speech or from a routed output. */
     private boolean voiceBusy() {
@@ -5661,14 +5332,14 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Chosen output for the connected car (or the default when no car is connected). */
-    private int voiceOutputMode() {
+    int voiceOutputMode() {
         android.content.SharedPreferences prefs = settingsRepository.preferences();
         int fallback = prefs.getInt(VoiceRouting.prefKey(""), VoiceRouting.AUTOMATIC);
         String car = navigationAudio == null ? "" : navigationAudio.carName();
         return VoiceRouting.clamp(car.isEmpty() ? fallback : prefs.getInt(VoiceRouting.prefKey(car), fallback));
     }
 
-    private void selectVoiceOutput() {
+    void selectVoiceOutput() {
         String car = navigationAudio == null ? "" : navigationAudio.carName();
         String[] items = new String[VoiceRouting.NAMES.length];
         for (int i = 0; i < items.length; i++) items[i] = VoiceRouting.NAMES[i] + "\n" + VoiceRouting.HELP[i];
@@ -5686,7 +5357,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private void testVoice() {
+    void testVoice() {
         if (voiceMode == DrivingVoicePolicy.SILENT) {
             Toast.makeText(this, "Voice guidance is muted", Toast.LENGTH_SHORT).show();
             return;
