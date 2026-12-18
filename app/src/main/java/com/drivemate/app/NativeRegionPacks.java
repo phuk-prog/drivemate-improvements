@@ -150,7 +150,7 @@ final class NativeRegionPacks {
     private boolean wifi(){return MapNetworkPolicy.downloadAllowedNow(app);}
     /** The Wi-Fi-only message when that is the reason, else the given text. */
     private String blocked(String otherwise){String w=MapNetworkPolicy.waitingForWifi(app);return w!=null?w:otherwise;}
-    private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte x:bytes)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
+    private static String hex(byte[] bytes){return DownloadFiles.hex(bytes);}
     static JSONObject validateManifest(Entry e,byte[] raw)throws Exception{
         if(raw.length>MAX_MANIFEST||!DmTileEngine.sha(raw).equals(e.manifestSha))throw new IOException("Regional manifest hash mismatch");
         JSONObject m=new JSONObject(new String(raw,StandardCharsets.UTF_8));
@@ -235,7 +235,7 @@ final class NativeRegionPacks {
             String next=c.getHeaderField("Location");c.disconnect();if(status<300||status>=400||next==null)throw new IOException("Regional download HTTP "+status);url=new URL(url,next);
         }throw new IOException("Too many regional redirects");
     }
-    private static void remove(File f){File[] children=f.listFiles();if(children!=null)for(File child:children)remove(child);f.delete();}
+    private static void remove(File f){DownloadFiles.removeTree(f);}
     synchronized void install(Entry e,LocalRoutingPack.Progress progress)throws Exception{
         if(installed(e)){open(e);return;}
         if(!wifi())throw new IOException(blocked("Connect to the internet first (not roaming)"));

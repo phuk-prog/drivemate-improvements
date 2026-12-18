@@ -52,18 +52,7 @@ final class CoreDownload {
                 target, progress);
     }
 
-    static String sha256(byte[] data) { return hex(digest().digest(data)); }
-
-    private static MessageDigest digest() {
-        try { return MessageDigest.getInstance("SHA-256"); }
-        catch (NoSuchAlgorithmException impossible) { throw new IllegalStateException(impossible); }
-    }
-
-    private static String hex(byte[] bytes) {
-        StringBuilder s = new StringBuilder();
-        for (byte b : bytes) s.append(String.format(Locale.ROOT, "%02x", b));
-        return s.toString();
-    }
+    static String sha256(byte[] data) { return DownloadFiles.sha256(data); }
 
     /** The manifest's files, only if it is the pinned one and names nothing but the two core files. */
     static List<Item> parse(String text, String pinnedSha256) throws IOException {
@@ -107,12 +96,7 @@ final class CoreDownload {
     }
 
     private static void write(File file, String text) throws IOException {
-        File next = new File(file.getPath() + ".new");
-        try (FileOutputStream out = new FileOutputStream(next)) {
-            out.write(text.getBytes(StandardCharsets.UTF_8));
-            out.getFD().sync();
-        }
-        if (!next.renameTo(file)) throw new IOException("Cannot save download progress");
+        DownloadFiles.writeDurably(file, text.getBytes(StandardCharsets.UTF_8), "Cannot save download progress");
     }
 
     static void delete(File folder) {
@@ -193,12 +177,5 @@ final class CoreDownload {
         staging.delete();
     }
 
-    private static boolean matches(File file, String sha256) throws IOException {
-        MessageDigest digest = digest();
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] block = new byte[1 << 20];
-            for (int n; (n = in.read(block)) > 0; ) digest.update(block, 0, n);
-        }
-        return hex(digest.digest()).equals(sha256);
-    }
+    private static boolean matches(File file, String sha256) throws IOException { return DownloadFiles.matches(file, sha256); }
 }

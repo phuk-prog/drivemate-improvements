@@ -31,13 +31,9 @@ public final class LocalRoutingPack {
         android.net.Network n=cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);
         return c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
-    static MessageDigest digest()throws Exception{return MessageDigest.getInstance("SHA-256");}
-    static String fileSha256(File file)throws Exception{
-        MessageDigest d=digest();
-        try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
-        return hex(d.digest());
-    }
-    static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
+    static MessageDigest digest(){return DownloadFiles.sha256();}
+    static String fileSha256(File file)throws Exception{return DownloadFiles.sha256(file);}
+    static String hex(byte[] b){return DownloadFiles.hex(b);}
     static boolean sha(String s){return s.matches("[a-f0-9]{64}");}
     private HttpURLConnection open(String name)throws Exception{return openUrl(ROOT+name);}
     private HttpURLConnection openUrl(String address)throws Exception{
