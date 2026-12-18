@@ -36,7 +36,7 @@ jobs:
           script: |
             mkdir -p emu-out
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant com.drivemate.android.mapzoom android.permission.ACCESS_FINE_LOCATION || true
+            adb shell pm grant com.drivemate.android.mapzoom android.permission.ACCESS_FINE_LOCATION || true; adb shell pm grant com.drivemate.android.mapzoom android.permission.POST_NOTIFICATIONS || true
             adb logcat -c
             adb shell monkey -p com.drivemate.android.mapzoom -c android.intent.category.LAUNCHER 1
             sleep 30
