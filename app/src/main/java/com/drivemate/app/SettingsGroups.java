@@ -41,7 +41,7 @@ final class SettingsGroups {
     }
 
     /** Plain on/off items that flip with one tap: shown as a switch, not a row that opens something. */
-    static final int[] TOGGLES = {7, 15, 16, 23, 31, 37, 43, 50, 52, 53, 54, 56, 60};
+    static final int[] TOGGLES = {7, 15, 16, 23, 31, 37, 43, 50, 52, 53, 54, 56, 60, 62};
 
     static boolean isToggle(int index) {
         for (int i : TOGGLES) if (i == index) return true;

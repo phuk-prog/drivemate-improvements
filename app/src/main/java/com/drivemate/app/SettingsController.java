@@ -81,7 +81,7 @@ final class SettingsController {
                 "Our time estimates on your trips",
                 "Pocket mode (screen can switch off) · " + (a.pocketMode ? "On" : "Off"),
                 "Vehicle height for low bridges · " + (LowBridge.vehicleHeightM > 0 ? LowBridge.vehicleHeightM + " m" : "Off"),
-                "Download maps on Wi-Fi only · " + (MapNetworkPolicy.wifiOnly(a) ? "On" : "Off · mobile data allowed"),
+                "Download maps on Wi-Fi only · " + (MapNetworkPolicy.wifiOnly(a) ? "On" : "Off"),
                 "Storage used by maps"
         };
     }
