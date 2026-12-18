@@ -105,14 +105,14 @@ final class SearchController {
         final Runnable[] acts = new Runnable[]{
                 () -> a.applyCameraMode((a.cameraMode + 1) % 4),
                 a::cycleVoiceMode,
-                a::cycleTheme,
+                a.themeScreen::cycleTheme,
                 () -> a.toggleBuildings3d(false),
                 a::toggleTrafficOnMap,
                 a::toggleSpeedCircle};
         final java.util.concurrent.Callable<String>[] labels = new java.util.concurrent.Callable[6];
         labels[0] = () -> "Camera · " + a.cameraModeName();
         labels[1] = () -> "Sound · " + new String[]{"Full", "Normal", "Alerts only", "Silent"}[a.voiceMode];
-        labels[2] = () -> "Theme · " + a.themeModeName();
+        labels[2] = () -> "Theme · " + a.themeScreen.themeModeName();
         labels[3] = () -> "3D buildings · " + (a.buildings3d ? "On" : "Off");
         labels[4] = () -> "Traffic on map · " + (a.trafficOnMap ? "On" : "Off");
         labels[5] = () -> "Speed circle · " + (a.showSpeedCircle ? "On" : "Off");

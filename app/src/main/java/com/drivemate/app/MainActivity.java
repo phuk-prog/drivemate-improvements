@@ -280,6 +280,10 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean keyboardOpen;
     boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final ThemeController themeScreen=new ThemeController(this);
+    /** Kept for SettingsController, which calls these on the activity. */
+    String themeModeName(){return themeScreen.themeModeName();}
+    void selectThemeMode(){themeScreen.selectThemeMode();}
     final RoutePreviewController previewScreen=new RoutePreviewController(this);
     /** Kept for SettingsController, which calls it on the activity. */
     void showPreview(NavRoute calculated){previewScreen.showPreview(calculated);}
@@ -320,7 +324,7 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean previewShowing;
     NavRoute previewFastest, previewAlt, previewAlt2;
     Button previewAlt2Button;
-    private boolean inTunnelNow;
+    boolean inTunnelNow;
     private int altGeneration;
     private LinearLayout drivingTopPanel;
     private LinearLayout brandHeader;
@@ -363,12 +367,12 @@ public final class MainActivity extends Activity implements LocationListener {
     final List<Destination> suggestionMatches = new ArrayList<>();
     private Button voiceButton;
     Button followButton;
-    private TextView banner;
+    TextView banner;
     TextView instructionText;
     TurnArrowView maneuverIcon;
     TextView nextTurnText;
     TextView journeyTimeText;
-    private TextView gpsAccuracyText, gpsChip;
+    TextView gpsAccuracyText, gpsChip;
     private FrameLayout.LayoutParams gpsChipPos;
     TextView distanceText;
     TextView etaText;
@@ -441,9 +445,9 @@ public final class MainActivity extends Activity implements LocationListener {
     private String nextInstruction = "";
     int voiceMode = DrivingVoicePolicy.NORMAL;
     int cameraMode = DrivingDisplayPolicy.CAMERA_AUTO_3D;
-    private int themePreference = DrivingDisplayPolicy.DEFAULT_THEME;
-    private boolean nightDisplay;
-    private boolean themeApplied;
+    int themePreference = DrivingDisplayPolicy.DEFAULT_THEME;
+    boolean nightDisplay;
+    boolean themeApplied;
     boolean hazardWarningEnabled = true;
     boolean speedWarningEnabled = true;
     /** Master switch for every spoken road warning (Settings → All voice warnings); turn-by-turn directions are separate. */
@@ -612,13 +616,13 @@ public final class MainActivity extends Activity implements LocationListener {
                     // The driving camera draws the car at every screen refresh, so it must be told too.
                     if (smoothFollow != null) smoothFollow.onEstimate(bridged.alongMetres, now);
                     if (vectorMap != null && useLocalMap) vectorMap.setVehicle(bridged.point);
-                    if (bridged.inTunnel != inTunnelNow) { inTunnelNow = bridged.inTunnel; applyTheme(); }
+                    if (bridged.inTunnel != inTunnelNow) { inTunnelNow = bridged.inTunnel; themeScreen.applyTheme(); }
                     if (gpsAccuracyText != null) {
                         gpsAccuracyText.setText((bridged.inTunnel ? "Tunnel · " : "")
                                 + "Estimated position ±" + Math.round(bridged.uncertaintyMetres) + " m · no GPS");
                     }
                 } else {
-                    if (inTunnelNow) { inTunnelNow = false; applyTheme(); }
+                    if (inTunnelNow) { inTunnelNow = false; themeScreen.applyTheme(); }
                     endEstimate(now);
                     GeoMath.Point estimate = deadReckoner.estimate(now);
                     // While guidance runs, SmoothFollowCamera owns the marker position.
@@ -785,7 +789,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 settings.getLong("last_map_at", 0L),
                 System.currentTimeMillis());
         buildScreen();
-        applyTheme();
+        themeScreen.applyTheme();
         updateVoiceButton();
         locationHub = LocationHub.get(this);
         locationManager = locationHub.manager();
@@ -2390,15 +2394,6 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    void cycleTheme() {
-        int[] order = DrivingDisplayPolicy.THEME_MENU;
-        int at = 0;
-        for (int i = 0; i < order.length; i++) if (order[i] == themePreference) at = i;
-        themePreference = order[(at + 1) % order.length];
-        settingsRepository.preferences().edit().putInt("map_theme", themePreference).apply();
-        applyTheme();
-    }
-
     android.app.Dialog quickSheet;
 
     /** Tap the arrival time in the preview: pick the time you must be there and see when to leave. */
@@ -2507,82 +2502,6 @@ public final class MainActivity extends Activity implements LocationListener {
                     dialog.dismiss();
                 }).setNegativeButton("Cancel", null).show();
     }
-
-    String themeModeName() {
-        return DrivingDisplayPolicy.themeName(themePreference);
-    }
-
-    void selectThemeMode() {
-        int[] order = DrivingDisplayPolicy.THEME_MENU;
-        int checked = 0;
-        for (int i = 0; i < order.length; i++) if (order[i] == themePreference) checked = i;
-        new AlertDialog.Builder(this).setTitle("Map colours")
-                .setSingleChoiceItems(new String[]{
-                        "Light", "Dark", "Automatic · follow phone light/dark setting"
-                }, checked, (dialog, which) -> {
-                    themePreference = order[which];
-                    settingsRepository.preferences().edit()
-                            .putInt("map_theme", themePreference).apply();
-                    applyTheme();
-                    dialog.dismiss();
-                }).setNegativeButton("Cancel", null).show();
-    }
-
-    private void applyTheme() {
-        boolean systemNight = (getResources().getConfiguration().uiMode
-                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
-                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        boolean night = TunnelTheme.night(DrivingDisplayPolicy.night(themePreference, systemNight), inTunnelNow);
-        if (themeApplied && night == nightDisplay
-                && (vectorMap == null || vectorMap.nightMode() == night)) return;
-        nightDisplay = night;
-        themeApplied = true;
-        if (speedCluster != null) speedCluster.setNight(night);
-        boolean vectorStyleChanging = vectorMap != null && vectorMap.nightMode() != night;
-        if (vectorStyleChanging) {
-            // Day/night colours change; never present an unverified empty road surface.
-            vectorRoadsReady = false;
-            vectorMap.setNightMode(night);
-        }
-        // Only DriveMate-owned style changes with theme.
-        int panel = night ? DARK : Color.WHITE;
-        int foreground = night ? Color.WHITE : Color.rgb(25, 48, 62);
-        int subdued = night ? Color.rgb(191, 225, 236) : Color.rgb(55, 80, 96);
-        if (navigationPanel != null) navigationPanel.setBackground(active?drivingPanel.drivingCard(20):rounded(panel, 22));
-        if (tripMetricsRow != null)
-            tripMetricsRow.setBackground(active?null:rounded(night ? DARK : Color.rgb(232, 242, 247), 14));
-        // The turn card always uses the DriveMate plum with white text and cyan
-        // accents, in Light and Dark alike, so it matches the header.
-        if (drivingTurnCard != null)
-            drivingTurnCard.setBackground(drivingPanel.drivingCard(28));
-        for (TextView caption : tripMetricCaptions) caption.setTextColor(subdued);
-        if(tripTimingNote!=null)tripTimingNote.setTextColor(subdued);
-        for (TextView value : new TextView[]{tripEtaValue, tripMinutesValue,
-                tripDistanceValue, instructionText,
-                distanceText, journeyTimeText, etaText}) {
-            if (value != null) value.setTextColor(foreground);
-        }
-        if (active) drivingPanel.applyDriveBarColours(night);
-        for (TextView value : new TextView[]{topInstructionText, topDistanceText}) {
-            if (value != null) value.setTextColor(Color.WHITE);
-        }
-        if (topNextTurnText != null) topNextTurnText.setTextColor(Color.rgb(201, 231, 239));
-        for (TextView value : new TextView[]{nextTurnText,
-                routeSummary, gpsAccuracyText}) {
-            if (value != null) value.setTextColor(subdued);
-        }
-        if (topTurnTitle != null) topTurnTitle.setTextColor(CYAN);
-        if (banner != null) banner.setTextColor(
-                night ? CYAN : Color.rgb(0, 96, 130));
-        // LaneGuidanceView uses a fixed high-contrast navy-card palette.
-        if (trafficNoticeText != null) trafficNoticeText.setTextColor(
-                night ? Color.rgb(245, 200, 116) : Color.rgb(132, 65, 0));
-        if (topTurnArrow != null) topTurnArrow.setNightMode(true);   // on the navy card
-        if (maneuverIcon != null) maneuverIcon.setNightMode(night);
-        if (verifiedJunctionRoad != null) verifiedJunctionRoad.setTextColor(CYAN);
-        if (vectorStyleChanging && !apiKey.isEmpty()) updateMapVisibility();
-    }
-
 
     void selectSpeechVolume() {
         SeekBar slider = new SeekBar(this);
@@ -4914,14 +4833,14 @@ public final class MainActivity extends Activity implements LocationListener {
             android.content.res.Configuration newConfiguration) {
         super.onConfigurationChanged(newConfiguration);
         // Switching system day/night colours must not end an active journey.
-        applyTheme();
+        themeScreen.applyTheme();
     }
 
     @Override public void onResume() {
         super.onResume();
         foreground = true;
         if (vectorMap != null) vectorMap.onResume();
-        applyTheme();
+        themeScreen.applyTheme();
         setup.resume();
         startLocation();
         gpsHandler.removeCallbacks(gpsWatchdog);
