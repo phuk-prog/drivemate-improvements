@@ -34,16 +34,15 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: |
-            PKG=com.drivemate.android.mapzoom
             mkdir -p emu-out
             adb install -r app/build/outputs/apk/debug/app-debug.apk
-            adb shell pm grant $PKG android.permission.ACCESS_FINE_LOCATION || true
+            adb shell pm grant com.drivemate.android.mapzoom android.permission.ACCESS_FINE_LOCATION || true
             adb logcat -c
-            adb shell monkey -p $PKG -c android.intent.category.LAUNCHER 1
+            adb shell monkey -p com.drivemate.android.mapzoom -c android.intent.category.LAUNCHER 1
             sleep 30
             adb exec-out screencap -p > emu-out/home.png
             adb logcat -d > emu-out/logcat.txt
-            if adb shell pidof $PKG > emu-out/pid.txt; then echo "App is running"; else echo "App is not running"; exit 1; fi
+            if adb shell pidof com.drivemate.android.mapzoom > emu-out/pid.txt; then echo "App is running"; else echo "App is not running"; exit 1; fi
             if grep -q "FATAL EXCEPTION" emu-out/logcat.txt; then echo "Crash found in logcat"; grep -A5 "FATAL EXCEPTION" emu-out/logcat.txt | head -40; exit 1; fi
       - name: Upload screenshot and logcat
         if: always()
