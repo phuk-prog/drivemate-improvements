@@ -173,7 +173,14 @@ public final class DmTileEngine {
         /** Big sections (road geometry and tags, places, roadside records) are parsed only when something asks for them:
          *  routing needs just the junction graph, and these were about two thirds of every tile's JSON. */
         private final Lazy features,places,roadsideNodes,enforcement;
-        JSONArray features()throws JSONException{return features.get();}
+        private Features compact;
+        /** The road features in compact form, built once from the tile JSON; the parsed JSON is then dropped. */
+        Features feats()throws JSONException{
+            if(compact==null){compact=Features.of(features.get());features.release();}
+            return compact;
+        }
+        /** The features as JSON rows again (temporary; only for merging tile halves). */
+        JSONArray features()throws JSONException{return feats().toJson();}
         JSONArray places()throws JSONException{return places.get();}
         JSONArray roadsideNodes()throws JSONException{return roadsideNodes.get();}
         JSONArray enforcement()throws JSONException{return enforcement.get();}
@@ -187,7 +194,7 @@ public final class DmTileEngine {
         }
         private Map<Long,JSONObject> roadTags;
         JSONObject roadTags(long way)throws JSONException{
-            if(roadTags==null){roadTags=new HashMap<>();JSONArray all=features();for(int i=0;i<all.length();i++){JSONArray f=all.getJSONArray(i);roadTags.put(f.getLong(0),f.getJSONObject(1));}}
+            if(roadTags==null){roadTags=new HashMap<>();Features all=feats();for(int i=0;i<all.length();i++)roadTags.put(all.id(i),all.tags(i));}
             return roadTags.get(way);
         }
         private Node[] latitudeIndex;
@@ -230,6 +237,61 @@ public final class DmTileEngine {
             this.features=features;this.places=places;roadsideNodes=roadside;this.enforcement=enforcement;
         }
     }
+    /**
+     * A tile's road features without one JSON object per coordinate. A row from the map compiler is
+     * [way id, {tags}, [[lat e6, lon e6], ...], [node ids]]; here the coordinates are one int[] (lat, lon, lat, lon ...)
+     * and the node ids one long[]. A parsed row cost about ten objects per vertex; this costs 12 bytes. A row that is
+     * not in that shape is kept as it was, so nothing is lost. {@link #row} rebuilds an identical JSON row on request.
+     */
+    static final class Features{
+        private final long[] ids;private final JSONObject[] tags;private final int[][] coords;private final long[][] refs;
+        private final JSONArray[] raw;
+        private Features(int n){ids=new long[n];tags=new JSONObject[n];coords=new int[n][];refs=new long[n][];raw=new JSONArray[n];}
+        static Features of(JSONArray rows)throws JSONException{
+            int n=rows==null?0:rows.length();Features f=new Features(n);
+            for(int i=0;i<n;i++){JSONArray r=rows.getJSONArray(i);f.ids[i]=r.getLong(0);
+                if(!f.compactRow(i,r))f.raw[i]=r;}
+            return f;
+        }
+        private boolean compactRow(int i,JSONArray r){
+            if(r.length()<3||r.length()>4)return false;
+            JSONObject t=r.optJSONObject(1);JSONArray c=r.optJSONArray(2);if(t==null||c==null)return false;
+            int[] xy=new int[c.length()*2];
+            for(int k=0;k<c.length();k++){JSONArray p=c.optJSONArray(k);
+                if(p==null||p.length()!=2||!(p.opt(0) instanceof Integer)||!(p.opt(1) instanceof Integer))return false;
+                xy[2*k]=(Integer)p.opt(0);xy[2*k+1]=(Integer)p.opt(1);}
+            long[] nodes=null;
+            if(r.length()==4){JSONArray a=r.optJSONArray(3);if(a==null)return false;nodes=new long[a.length()];
+                for(int k=0;k<a.length();k++){Object v=a.opt(k);if(!(v instanceof Integer)&&!(v instanceof Long))return false;nodes[k]=((Number)v).longValue();}}
+            if(!(r.opt(0) instanceof Integer)&&!(r.opt(0) instanceof Long))return false;
+            tags[i]=t;coords[i]=xy;refs[i]=nodes;return true;
+        }
+        int length(){return ids.length;}
+        long id(int i){return ids[i];}
+        JSONObject tags(int i)throws JSONException{return raw[i]!=null?raw[i].getJSONObject(1):tags[i];}
+        boolean hasCoords(int i){return raw[i]!=null?raw[i].length()>2:coords[i]!=null;}
+        int vertices(int i)throws JSONException{return raw[i]!=null?raw[i].getJSONArray(2).length():coords[i].length/2;}
+        int lat(int i,int k)throws JSONException{return raw[i]!=null?raw[i].getJSONArray(2).getJSONArray(k).getInt(0):coords[i][2*k];}
+        int lon(int i,int k)throws JSONException{return raw[i]!=null?raw[i].getJSONArray(2).getJSONArray(k).getInt(1):coords[i][2*k+1];}
+        boolean intersects(int i,double[] bounds)throws JSONException{
+            int n=vertices(i);double west=180,east=-180,south=90,north=-90;
+            for(int k=0;k<n;k++){double y=lat(i,k)/1e6,x=lon(i,k)/1e6;
+                west=Math.min(west,x);east=Math.max(east,x);south=Math.min(south,y);north=Math.max(north,y);}
+            return n>0&&west<=bounds[2]&&east>=bounds[0]&&south<=bounds[3]&&north>=bounds[1];
+        }
+        /** org.json reads a whole number that fits an int as Integer, otherwise Long: rebuild the same. */
+        private static Object number(long v){return v>=Integer.MIN_VALUE&&v<=Integer.MAX_VALUE?(Object)(int)v:(Object)v;}
+        /** The row exactly as the tile JSON had it. */
+        JSONArray row(int i){
+            if(raw[i]!=null)return raw[i];
+            JSONArray c=new JSONArray();int[] xy=coords[i];
+            for(int k=0;k<xy.length;k+=2){JSONArray p=new JSONArray();p.put(xy[k]);p.put(xy[k+1]);c.put(p);}
+            JSONArray r=new JSONArray();r.put(number(ids[i]));r.put(tags[i]);r.put(c);
+            if(refs[i]!=null){JSONArray a=new JSONArray();for(long v:refs[i])a.put(number(v));r.put(a);}
+            return r;
+        }
+        JSONArray toJson(){JSONArray out=new JSONArray();for(int i=0;i<ids.length;i++)out.put(row(i));return out;}
+    }
     /** A JSON array parsed on first use. A limit above zero is the most rows allowed (checked when parsed). */
     static final class Lazy{
         private String text;private JSONArray value;private final int limit;
@@ -245,6 +307,8 @@ public final class DmTileEngine {
             if(value!=null&&limit>0&&value.length()>limit)throw new JSONException("Road intelligence exceeds cell budget");
             return value;
         }
+        /** Drops the text and parsed value once a compact copy has been made from them. */
+        void release(){text=null;value=null;source=null;}
     }
     private static String slice(byte[] b,int[] r){return new String(b,r[0],r[1]-r[0],java.nio.charset.StandardCharsets.UTF_8);}
     /** Byte ranges of the values of a JSON object's top-level keys, without building any objects; null when the text is not a plain object. */
@@ -537,7 +601,7 @@ public final class DmTileEngine {
         return out;
     }
     public synchronized List<JSONArray> features(Set<String> cells)throws Exception{
-        Map<Long,JSONArray> out=new LinkedHashMap<>();for(String k:new TreeSet<>(cells)){JSONArray a=load(k).features();for(int i=0;i<a.length();i++){JSONArray row=a.getJSONArray(i);out.put(row.getLong(0),row);}}return new ArrayList<>(out.values());
+        Map<Long,JSONArray> out=new LinkedHashMap<>();for(String k:new TreeSet<>(cells)){Features a=load(k).feats();for(int i=0;i<a.length();i++)out.put(a.id(i),a.row(i));}return new ArrayList<>(out.values());
     }
     /** Display-only bounded scan. Release graph and unrelated tile JSON before converting to GPU features.
      * Complete original ways are retained, never simplified or clipped to the viewport. */
@@ -560,18 +624,18 @@ public final class DmTileEngine {
         Map<Long,JSONArray> result=new LinkedHashMap<>();int vertices=0;
         try{
             for(String k:use){
-                JSONArray rows=load(k).features();
+                Features rows=load(k).feats();
                 for(int i=0;i<rows.length();i++){
-                    JSONArray row=rows.getJSONArray(i);long id=row.getLong(0);
+                    long id=rows.id(i);
                     if(result.containsKey(id))continue;
-                    JSONObject tags=row.getJSONObject(1);
+                    JSONObject tags=rows.tags(i);
                     if(buildingsOnly&&(!tags.has("building")||"no".equals(tags.optString("building"))))continue;
-                    JSONArray coords=row.getJSONArray(2);
+                    int count=rows.vertices(i);
                     boolean mandatory=required.contains(id);
-                    if(!mandatory&&(bounds==null||!intersects(coords,bounds)))continue;
-                    if(coords.length()>maxVertices-vertices||result.size()>=maxFeatures)
+                    if(!mandatory&&(bounds==null||!rows.intersects(i,bounds)))continue;
+                    if(count>maxVertices-vertices||result.size()>=maxFeatures)
                         throw new CoverageException("Display region exceeds bounded geometry budget");
-                    result.put(id,row);vertices+=coords.length();
+                    result.put(id,rows.row(i));vertices+=count;
                 }
                 trimCache();
             }
@@ -631,10 +695,10 @@ public final class DmTileEngine {
         
         try{
             for(String key:new TreeSet<>(route.cells)){
-                JSONArray rows=load(key).features();
+                Features rows=load(key).feats();
                 for(int i=0;i<rows.length();i++){
-                    JSONArray row=rows.getJSONArray(i);long id=row.getLong(0);
-                    if(required.contains(id))out.put(id,row.getJSONObject(1));
+                    long id=rows.id(i);
+                    if(required.contains(id))out.put(id,rows.tags(i));
                 }
                 
             }
@@ -701,22 +765,21 @@ public final class DmTileEngine {
             Map<String,int[]> motorwayEnds=new HashMap<>();
             for(String cell:cells){
                 if(!catalog.has(cell))continue;
-                JSONArray rows=load(cell).features();
+                Features rows=load(cell).feats();
                 for(int k=0;k<rows.length();k++){
-                    JSONArray row=rows.getJSONArray(k);long id=row.getLong(0);
-                    if(row.length()>2&&"motorway".equals(row.getJSONObject(1).optString("highway"))){
-                        JSONArray coords=row.getJSONArray(2);
-                        if(coords.length()>1){
-                            JSONArray last=coords.getJSONArray(coords.length()-1);
-                            int lanes=row.getJSONObject(1).optInt("lanes",0);
-                            String end=last.getInt(0)+","+last.getInt(1);
+                    long id=rows.id(k);
+                    if(rows.hasCoords(k)&&"motorway".equals(rows.tags(k).optString("highway"))){
+                        int count=rows.vertices(k);
+                        if(count>1){
+                            int lanes=rows.tags(k).optInt("lanes",0);
+                            String end=rows.lat(k,count-1)+","+rows.lon(k,count-1);
                             int[] old=motorwayEnds.get(end);
                             // Two carriageways ending at one point: ambiguous, no lane count.
                             motorwayEnds.put(end,old==null?new int[]{lanes,(int)(id&0x7fffffff)}:new int[]{0,-1});
                         }
                     }
                     if(wanted.contains(id)){
-                        JSONObject tags=row.getJSONObject(1);
+                        JSONObject tags=rows.tags(k);
                         boolean roundaboutWay="roundabout".equals(tags.optString("junction"))||"circular".equals(tags.optString("junction"));
                         classes.put(id,roundaboutWay?"roundabout":tags.optString("highway",""));
                     }
@@ -774,7 +837,9 @@ public final class DmTileEngine {
         return rows;
     }
     public synchronized JSONObject wayTags(long id,Set<String> cells)throws Exception{
-        for(JSONArray f:features(cells))if(f.getLong(0)==id)return f.getJSONObject(1);
-        return new JSONObject();
+        // Same answer as scanning features(cells): the tags from the last cell (in key order) that holds the way.
+        JSONObject found=null;
+        for(String k:new TreeSet<>(cells)){Features a=load(k).feats();for(int i=0;i<a.length();i++)if(a.id(i)==id)found=a.tags(i);}
+        return found!=null?found:new JSONObject();
     }
 }
