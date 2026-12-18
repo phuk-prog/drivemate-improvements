@@ -572,7 +572,7 @@ public final class DmTileEngine {
             for(int i=0;i<here.eId.length;i++){
                 long id=here.eId[i],dst=here.eDst[i],way=here.eWay[i];
                 if(preferences.any()&&!edgeAllowed(load(here.cell),way,preferences))continue;
-                if(s.edge!=0&&!LocalRoutingPilot.allowed(s.prev,dst,way,rs))continue;
+                if(s.edge!=0&&!TurnRestrictions.allowed(s.prev,dst,way,rs))continue;
                 if(viaRules.forbids(s,way))continue;long key=viaRules.key(id,way,s);
                 double length=here.eLen[i],seconds=here.eSec[i];if(length<=0||seconds<=0)throw new IOException("Invalid edge");
                 double cost=s.cost+searchSeconds(here.cell,way,seconds,length)*(penalisedWays!=null&&penalisedWays.contains(way)?AlternativeRoutes.PENALTY_FACTOR:1.0);if(cost+1e-7>=best.getOrDefault(key,Double.POSITIVE_INFINITY))continue;
@@ -717,7 +717,7 @@ public final class DmTileEngine {
                 n.parse();
                 for(int j=0;j<n.eId.length;j++){
                     long dst=n.eDst[j],way=n.eWay[j];
-                    if(LocalRoutingPilot.allowed(state.prev,dst,way,restrictions)){
+                    if(TurnRestrictions.allowed(state.prev,dst,way,restrictions)){
                         exits.add(dst);if(n.eId[j]==route.edgeIds.get(i))actual=true;
                     }
                 }
@@ -752,7 +752,7 @@ public final class DmTileEngine {
                 for(int j=0;j<node.eId.length;j++){
                     long dst=node.eDst[j],way=node.eWay[j];
                     if(node.eId[j]==route.edgeIds.get(i))continue;
-                    if(!LocalRoutingPilot.allowed(state.prev,dst,way,restrictions))continue;
+                    if(!TurnRestrictions.allowed(state.prev,dst,way,restrictions))continue;
                     String cell=node.eCell[j];if(!catalog.has(cell)){unknownAt[i]=true;continue;}
                     Node far=load(cell).nodes.get(dst);if(far==null){unknownAt[i]=true;continue;}
                     alts.get(i).add(new Alt(way,GeoMath.bearingDegrees(node.point,far.point)));wanted.add(way);cells.add(cell);

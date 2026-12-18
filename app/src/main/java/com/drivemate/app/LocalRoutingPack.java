@@ -32,6 +32,11 @@ public final class LocalRoutingPack {
         return c!=null&&c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)&&c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
     static MessageDigest digest()throws Exception{return MessageDigest.getInstance("SHA-256");}
+    static String fileSha256(File file)throws Exception{
+        MessageDigest d=digest();
+        try(InputStream in=new FileInputStream(file)){byte[] b=new byte[65536];int n;while((n=in.read(b))!=-1)d.update(b,0,n);}
+        return hex(d.digest());
+    }
     static String hex(byte[] b){StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     static boolean sha(String s){return s.matches("[a-f0-9]{64}");}
     private HttpURLConnection open(String name)throws Exception{return openUrl(ROOT+name);}
@@ -61,7 +66,7 @@ public final class LocalRoutingPack {
         if(!dir.isDirectory()&&!dir.mkdirs())throw new IOException("Cannot create map storage");
         File dest=new File(dir,"offline-verified.pmtiles"),stage=new File(dir,"offline-download.tmp");
         final String expected=r.sha;
-        if(dest.isFile()&&dest.length()==r.size&&expected.equals(LocalRoutingPilot.sha256(dest))){DriveTileServer.adopt(app,r);progress.update("UK visual map already verified");return;}
+        if(dest.isFile()&&dest.length()==r.size&&expected.equals(fileSha256(dest))){DriveTileServer.adopt(app,r);progress.update("UK visual map already verified");return;}
         stage.delete();if(dir.getUsableSpace()<r.size+128_000_000L)throw new IOException("Need approximately 2 GB free for visual map");
         HttpURLConnection c=openUrl(r.url);MessageDigest md=digest();long count=0,check=0;
         try{
