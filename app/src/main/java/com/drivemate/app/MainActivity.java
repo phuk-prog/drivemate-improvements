@@ -69,14 +69,14 @@ public final class MainActivity extends Activity implements LocationListener {
     private static final int LOCATION_PERMISSION = 10;
     private static final int NOTIFICATION_PERMISSION_REQUEST = 13;
     private DriveSettingsRepository settingsRepository;
-    private static final int DARK = Color.rgb(10, 39, 59);
-    private static final int CYAN = Color.rgb(7, 214, 235);
+    static final int DARK = Color.rgb(10, 39, 59);
+    static final int CYAN = Color.rgb(7, 214, 235);
     /** DriveMate Cyan Deep: icons and links on white (cyan itself is for navy surfaces). */
     private static final int CYAN_DEEP = Color.rgb(10, 127, 144);
     /** Secondary text on white (6:1). */
-    private static final int TEXT_MUTED = Color.rgb(82, 99, 111);
+    static final int TEXT_MUTED = Color.rgb(82, 99, 111);
     /** DriveMate driving palette: plum panels with a violet route on a cream map. Not Waze or TomTom colours. */
-    private static final int PLUM = Color.rgb(42, 14, 79);
+    static final int PLUM = Color.rgb(42, 14, 79);
 
     private final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
     private final ExecutorService roadContextWorker = DriveWorkers.serial("dm-road-context",DriveWorkers.NORMAL);
@@ -280,6 +280,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean keyboardOpen;
     private boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final DrivingPanelController drivingPanel=new DrivingPanelController(this);
     private boolean freeDriving;
     private boolean advanceSpeedVoice = true;
     private double freeDriveBearing=Double.NaN;
@@ -297,7 +298,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private long freeAdvanceNode=-1,freeLastLimitAt;
     private String freeContextEndpoint="";
     private LinearLayout homePanel;
-    private LinearLayout navigationPanel;
+    LinearLayout navigationPanel;
     private LinearLayout topMapOverlay;
     private LinearLayout searchBar;
     View categoryRow;
@@ -314,8 +315,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private int altGeneration;
     private LinearLayout drivingTopPanel;
     private LinearLayout brandHeader;
-    private LinearLayout tripMetricsRow;
-    private LinearLayout drivingTurnCard;
+    LinearLayout tripMetricsRow;
+    LinearLayout drivingTurnCard;
     private TextView drivingCompass;
     private Button drivingMore;
     private Button overviewButton;
@@ -326,24 +327,24 @@ public final class MainActivity extends Activity implements LocationListener {
     private LinearLayout previewDetailsRow;
     private AccessibleActionGrid bottomActionRow;
     private LinearLayout.LayoutParams bottomActionsParams;
-    private TextView tripEtaValue;
-    private TextView tripMinutesValue;
-    private TextView tripDistanceValue;
-    private TextView topInstructionText;
-    private TextView topRoadText;
-    private TextView lanePromptText;
+    TextView tripEtaValue;
+    TextView tripMinutesValue;
+    TextView tripDistanceValue;
+    TextView topInstructionText;
+    TextView topRoadText;
+    TextView lanePromptText;
     private String currentLanePrompt = "";
     private int traceInstructionIndex = -1;
     private float[] currentRoundaboutTrace;
     private List<GeoMath.Point> currentJunctionPath = java.util.Collections.emptyList();
-    private JunctionManeuverView junctionPathView;
+    JunctionManeuverView junctionPathView;
     private AlertDialog upcomingDialog;
     /** Large distance to the next manoeuvre, on its own line above the road. */
-    private TextView topDistanceText;
-    private TextView topTurnTitle;
-    private TextView topNextTurnText;
-    private TurnArrowView topTurnArrow;
-    private TextView verifiedJunctionRoad;
+    TextView topDistanceText;
+    TextView topTurnTitle;
+    TextView topNextTurnText;
+    TurnArrowView topTurnArrow;
+    TextView verifiedJunctionRoad;
     private LinearLayout recentList;
     private Button homeTile;
     private Button workTile;
@@ -362,7 +363,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private FrameLayout.LayoutParams gpsChipPos;
     private TextView distanceText;
     private TextView etaText;
-    private TextView tripTimingNote;
+    TextView tripTimingNote;
     private NavRoute timingNoteRoute;
     private boolean timingNoteFresh;
     private SpeedClusterView speedCluster;
@@ -372,7 +373,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Keeps guidance on screen through one or two brief off-line fixes at speed (see WeakFixHold). */
     private final WeakFixHold weakFixHold=new WeakFixHold();
     private final SpeedClusterPolicy speedLevel = new SpeedClusterPolicy();
-    private LaneGuidanceView laneGuidanceText;
+    LaneGuidanceView laneGuidanceText;
     /** The lane bar is showing for a straight-on choice at a junction (no turn), ending at this route offset. */
     private boolean straightLaneBar;
     private double straightLaneEnd;
@@ -385,8 +386,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private int reviewGeneration;
     private long comparisonRequestedAt;
     private long lastRoutePrefetchAt = -1;
-    private TextView trafficNoticeText;
-    private TextView arrivalHintText;
+    TextView trafficNoticeText;
+    TextView arrivalHintText;
     // Arrival card: shown over the home screen after the last stop is reached.
     private LinearLayout arrivalCard;
     private TextView arrivalPlace, arrivalStats;
@@ -396,7 +397,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Distance driven on this trip (summed from confirmed fixes), so the arrival card is right after a re-route. */
     private double tripDrivenMetres;
     private GeoMath.Point tripLastFix;
-    private Button findParkingButton;
+    Button findParkingButton;
     private Button previewParkingButton;
     private Button shareEtaButton;
     private int lastGuidanceInstruction;
@@ -415,7 +416,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private String carIconId = "arrow";
     private boolean pocketMode;
     private boolean showSpeedCircle = true, trafficOnMap = true, keepScreenOnDriving = true;
-    private TextView upcomingSpeedText, upcomingRoadsideText;
+    TextView upcomingSpeedText, upcomingRoadsideText;
     private Button stopButton;
     private Button startButton;
     private Button saveButton;
@@ -429,7 +430,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private DestinationStore places;
     private boolean metricUnits;
     private String nextInstruction = "";
-    private int voiceMode = DrivingVoicePolicy.NORMAL;
+    int voiceMode = DrivingVoicePolicy.NORMAL;
     private int cameraMode = DrivingDisplayPolicy.CAMERA_AUTO_3D;
     private int themePreference = DrivingDisplayPolicy.DEFAULT_THEME;
     private boolean nightDisplay;
@@ -445,7 +446,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean recordSmall;
     /** Extruded building blocks on the map (Settings). */
     private boolean buildings3d = true;
-    private final List<TextView> tripMetricCaptions = new ArrayList<>();
+    final List<TextView> tripMetricCaptions = new ArrayList<>();
     private float guidanceVolume = 0.85f;
     private boolean closeZoom;
     private boolean highDetailOnline = true;
@@ -962,7 +963,7 @@ public final class MainActivity extends Activity implements LocationListener {
         top.addView(search, searchPos);
         top.addView(createCategoryRow(), new LinearLayout.LayoutParams(-1, -2));
 
-        drivingTopPanel = createDrivingTopPanel();
+        drivingTopPanel = drivingPanel.createDrivingTopPanel();
         LinearLayout.LayoutParams guidanceTopPos = new LinearLayout.LayoutParams(-1, -2);
         guidanceTopPos.setMargins(dp(10), dp(6), dp(10), dp(6));
         top.addView(drivingTopPanel, guidanceTopPos);
@@ -971,7 +972,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
         FrameLayout.LayoutParams topPos = new FrameLayout.LayoutParams(wideCardWidth(), -2, wideCardWidth() > 0 ? Gravity.TOP | Gravity.CENTER_HORIZONTAL : Gravity.TOP);
         frame.addView(top, topPos);
-        addQuickButtons(frame, top);
+        drivingPanel.addQuickButtons(frame, top);
 
         // Driving controls become visible on the navigation panel, not on home.
         navigationPanel = new LinearLayout(this);
@@ -1287,7 +1288,7 @@ public final class MainActivity extends Activity implements LocationListener {
         gpsButtonPos.leftMargin = dp(13);
         frame.addView(followButton, gpsButtonPos);
         drivingCompass=text("N ↑",13,Color.WHITE,true);
-        drivingCompass.setGravity(Gravity.CENTER);drivingCompass.setBackground(drivingCard(22));
+        drivingCompass.setGravity(Gravity.CENTER);drivingCompass.setBackground(drivingPanel.drivingCard(22));
         drivingCompass.setElevation(dp(5));drivingCompass.setContentDescription("Map north direction");
         FrameLayout.LayoutParams compassPos=new FrameLayout.LayoutParams(dp(44),dp(44),Gravity.TOP|Gravity.LEFT);
         compassPos.leftMargin=dp(12);frame.addView(drivingCompass,compassPos);drivingCompass.setVisibility(View.GONE);
@@ -1333,209 +1334,6 @@ public final class MainActivity extends Activity implements LocationListener {
         if(vectorMap!=null)vectorMap.setVisible(true);
     }
 
-    /**
-     * High-priority driving information stays at the top of the actual road map,
-     * below the DriveMate brand bar. Search and the large bottom guidance pane
-     * are reserved for Home / route preview, not live driving.
-     */
-    private LinearLayout createDrivingTopPanel() {
-        LinearLayout container = new LinearLayout(this);
-        container.setOrientation(LinearLayout.VERTICAL);
-        container.setElevation(dp(7));
-
-        // Waze-style trip summary: one big arrival time, minutes · distance small underneath.
-        LinearLayout metrics = new LinearLayout(this);
-        metrics.setOrientation(LinearLayout.VERTICAL);
-        metrics.setGravity(Gravity.CENTER);
-        metrics.setPadding(dp(7), dp(3), dp(7), dp(3));
-        metrics.setBackground(null);
-        TextView etaCaption = text("ETA", 12, Color.rgb(189, 220, 230), true);
-        etaCaption.setGravity(Gravity.CENTER);
-        etaCaption.setVisibility(View.GONE);   // shown only for PLAN / LAST values
-        metrics.addView(etaCaption);
-        tripMetricCaptions.add(etaCaption);
-        // Slim drive bar: the minutes left are the big number; distance and arrival time sit small underneath.
-        tripMinutesValue = text("—", 36, DARK, true);
-        tripMinutesValue.setGravity(Gravity.CENTER);
-        tripMinutesValue.setSingleLine(true);
-        metrics.addView(tripMinutesValue);
-        LinearLayout small = new LinearLayout(this);
-        small.setGravity(Gravity.CENTER);
-        small.setOrientation(LinearLayout.VERTICAL); // big text: distance on one line, arrival on the next
-        tripDistanceValue = text("—", 32, TEXT_MUTED, false);
-        tripDistanceValue.setGravity(Gravity.CENTER);
-        small.addView(tripDistanceValue);
-        LinearLayout arriveRow = new LinearLayout(this);
-        arriveRow.setGravity(Gravity.CENTER);
-        TextView arriveLabel = text("arrive ", 32, TEXT_MUTED, false);
-        arriveRow.addView(arriveLabel);
-        tripEtaValue = text("—", 32, DARK, true);
-        tripEtaValue.setSingleLine(true);
-        arriveRow.addView(tripEtaValue);
-        small.addView(arriveRow);
-        // Press and hold the time left or the arrival time to share it (a passenger can do this; a tap would be too easy to hit by accident).
-        tripMinutesValue.setOnLongClickListener(v -> { shareEta(); return true; });
-        tripEtaValue.setOnLongClickListener(v -> { shareEta(); return true; });
-        metrics.addView(small);
-        tripTimingNote=text("",12,Color.rgb(189,220,230),false);
-        tripTimingNote.setGravity(Gravity.CENTER);
-        tripTimingNote.setMaxLines(2);
-        metrics.addView(tripTimingNote);
-        // Captions for minutes and distance are not shown; kept so labels can still be set.
-        tripMetricCaptions.add(text("MIN LEFT", 12, Color.WHITE, true));
-        tripMetricCaptions.add(text("DISTANCE LEFT", 12, Color.WHITE, true));
-        tripMetricsRow = metrics;
-
-        LinearLayout turnCard = new LinearLayout(this);
-        turnCard.setOrientation(LinearLayout.VERTICAL);
-        turnCard.setPadding(dp(12), dp(8), dp(12), dp(8));
-        turnCard.setOnClickListener(v -> showUpcomingManoeuvres());
-        turnCard.setBackground(drivingCard(28));
-        drivingTurnCard = turnCard;
-        LinearLayout.LayoutParams turnCardPos = new LinearLayout.LayoutParams(-2, -2);
-        turnCardPos.gravity = Gravity.CENTER_HORIZONTAL;
-        turnCardPos.topMargin = dp(6);
-        container.addView(turnCard, turnCardPos);
-
-        topTurnTitle = text("NEXT TURN", 24, CYAN, true);
-        topTurnTitle.setLetterSpacing(0.08f);
-        topTurnTitle.setSingleLine(true);
-        topTurnTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        // Shown only for status (GPS lost etc.); a manoeuvre needs no category label.
-        topTurnTitle.setVisibility(View.GONE);
-        turnCard.addView(topTurnTitle);
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.HORIZONTAL);
-        content.setGravity(Gravity.CENTER_VERTICAL);
-        topTurnArrow = new TurnArrowView(this);
-        LinearLayout.LayoutParams arrow = new LinearLayout.LayoutParams(dp(68), dp(68));
-        arrow.rightMargin = dp(11);
-        content.addView(topTurnArrow, arrow);
-        // Distance first and largest, then the road or action on its own line
-        // so the road name is not cut off behind a long sentence.
-        LinearLayout words = new LinearLayout(this);
-        words.setOrientation(LinearLayout.VERTICAL);
-        topDistanceText = text("", 38, Color.WHITE, true);
-        topDistanceText.setSingleLine(true);
-        topDistanceText.setVisibility(View.GONE);
-        words.addView(topDistanceText);
-        topInstructionText = text("Preparing next instruction…", 32, Color.WHITE, true);
-        topInstructionText.setMaxLines(2);
-        topInstructionText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        words.addView(topInstructionText);
-        topRoadText = text("", 24, Color.rgb(201,231,239), true);
-        topRoadText.setMaxLines(2);
-        topRoadText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        topRoadText.setVisibility(View.GONE);
-        words.addView(topRoadText);
-        content.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams contentPos = new LinearLayout.LayoutParams(-1, -2);
-        contentPos.topMargin = dp(2);
-        turnCard.addView(content, contentPos);
-        junctionPathView = new JunctionManeuverView(this);
-        junctionPathView.setVisibility(View.GONE);
-        junctionPathView.setNightMode(true);
-        junctionPathView.setContentDescription("Calculated route path only; other roads are not shown");
-        LinearLayout.LayoutParams pathParams = new LinearLayout.LayoutParams(-1,dp(92));
-        pathParams.topMargin=dp(4);
-        turnCard.addView(junctionPathView,pathParams);
-
-        topNextTurnText = text("", 24, Color.rgb(201, 231, 239), true);
-        topNextTurnText.setBackground(rounded(0xff17394c,8));topNextTurnText.setPadding(dp(8),dp(3),dp(8),dp(3));
-        topNextTurnText.setMaxLines(2);
-        topNextTurnText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams thenPos = new LinearLayout.LayoutParams(-1, -2);
-        thenPos.topMargin = dp(6);
-        turnCard.addView(topNextTurnText, thenPos);
-        verifiedJunctionRoad = text("", 24, CYAN, true);
-        verifiedJunctionRoad.setMaxLines(2);
-        verifiedJunctionRoad.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        verifiedJunctionRoad.setVisibility(View.GONE);
-        verifiedJunctionRoad.setContentDescription("TomTom mapped junction signpost or exit road");
-        turnCard.addView(verifiedJunctionRoad);
-
-        laneGuidanceText = new LaneGuidanceView(this);
-        laneGuidanceText.setContentDescription("Verified route lane recommendations");
-        laneGuidanceText.setVisibility(View.GONE);
-        // The lane bar sits at the top of the card (above the distance and road), as the lane bar does in Waze.
-        LinearLayout.LayoutParams lanePos = new LinearLayout.LayoutParams(-1, dp(56));
-        lanePos.bottomMargin = dp(4);
-        turnCard.addView(laneGuidanceText, 1, lanePos);
-        lanePromptText = text("", 15, Color.rgb(201,231,239), true);
-        lanePromptText.setGravity(Gravity.CENTER);
-        lanePromptText.setVisibility(View.GONE);
-        turnCard.addView(lanePromptText);
-
-        // Solid amber bar with dark text (owner report: orange on navy was hard to read at a glance).
-        trafficNoticeText = text("", 14, Color.rgb(28, 24, 8), true);
-        trafficNoticeText.setBackground(rounded(Color.rgb(255, 193, 7),8));
-        trafficNoticeText.setContentDescription("Traffic notice. Tap for details");
-        trafficNoticeText.setPadding(dp(8),0,dp(8),0);
-        trafficNoticeText.setGravity(Gravity.CENTER_VERTICAL);
-        trafficNoticeText.setSingleLine(false);
-        trafficNoticeText.setMaxLines(3);
-        trafficNoticeText.setMinimumHeight(dp(48));
-        trafficNoticeText.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        trafficNoticeText.setVisibility(View.GONE);
-        trafficNoticeText.setOnClickListener(v -> showTrafficTimeline());
-        LinearLayout.LayoutParams trafficPos = new LinearLayout.LayoutParams(-1, -2);
-        trafficPos.topMargin = dp(3);
-        container.addView(trafficNoticeText, trafficPos);
-        upcomingSpeedText = text("", 14, Color.WHITE, true);
-        upcomingSpeedText.setBackground(rounded(DARK, 8));
-        upcomingSpeedText.setPadding(dp(8), dp(4), dp(8), dp(4));
-        upcomingSpeedText.setMaxLines(2);
-        upcomingSpeedText.setVisibility(View.GONE);
-        container.addView(upcomingSpeedText, new LinearLayout.LayoutParams(-1, -2));
-        upcomingRoadsideText=text("",13,Color.WHITE,true);
-        upcomingRoadsideText.setBackground(rounded(DARK,8));
-        upcomingRoadsideText.setPadding(dp(8),dp(4),dp(8),dp(4));
-        upcomingRoadsideText.setVisibility(View.GONE);
-        container.addView(upcomingRoadsideText,new LinearLayout.LayoutParams(-1,-2));
-
-        LinearLayout arrivalRow = new LinearLayout(this);
-        arrivalRow.setGravity(Gravity.CENTER_VERTICAL);
-        arrivalRow.setBackground(rounded(DARK, 12));
-        arrivalRow.setPadding(dp(9), dp(4), dp(7), dp(4));
-        arrivalHintText = text("", 12, Color.WHITE, true);
-        arrivalHintText.setMaxLines(2);
-        arrivalRow.addView(arrivalHintText, new LinearLayout.LayoutParams(0, -2, 1));
-        findParkingButton = chip("🅿 Parking");
-        // Full colour like Waze's: it should never look disabled.
-        findParkingButton.setBackgroundTintList(android.content.res.ColorStateList.valueOf(CYAN));
-        findParkingButton.setTextColor(DARK);
-        findParkingButton.setContentDescription("Find parking near the destination");
-        findParkingButton.setOnClickListener(v -> findNearbyParking());
-        arrivalRow.addView(findParkingButton, new LinearLayout.LayoutParams(dp(98), -2));
-        arrivalRow.setTag("arrival");
-        arrivalRow.setVisibility(View.GONE);
-        arrivalRow.setMinimumHeight(dp(48));
-        container.addView(arrivalRow, new LinearLayout.LayoutParams(-1, -2));
-        arrivalHintText.setTag(arrivalRow);
-        return container;
-    }
-
-    private GradientDrawable drivingCard(int radius){
-        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3d1a78,0xff2a0e4f});
-        d.setCornerRadius(dp(radius));d.setStroke(dp(1),0xff5a3a92);return d;
-    }
-    /** The trip strip: a plum card with white text, the same by day and night. */
-    private void applyDriveBarColours(boolean night){
-        night=true; // trip strip is plum in both day and night for a consistent DriveMate look
-        if(navigationPanel!=null)navigationPanel.setBackground(drivingCard(20));
-        if(tripMetricsRow!=null)tripMetricsRow.setBackground(null);
-        int ink=night?Color.WHITE:DARK,muted=night?Color.rgb(191,225,236):TEXT_MUTED;
-        for(TextView caption:tripMetricCaptions)caption.setTextColor(muted);
-        if(tripTimingNote!=null)tripTimingNote.setTextColor(muted);
-        if(tripMinutesValue!=null)tripMinutesValue.setTextColor(ink);
-        if(tripEtaValue!=null)tripEtaValue.setTextColor(ink);
-        if(tripDistanceValue!=null)tripDistanceValue.setTextColor(muted);
-        if(tripDistanceValue!=null&&tripDistanceValue.getParent() instanceof LinearLayout){
-            LinearLayout row=(LinearLayout)tripDistanceValue.getParent();
-            for(int i=0;i<row.getChildCount();i++){View c=row.getChildAt(i);if(c!=tripEtaValue&&c instanceof TextView)((TextView)c).setTextColor(muted);if(c instanceof LinearLayout){LinearLayout in=(LinearLayout)c;for(int k=0;k<in.getChildCount();k++)if(in.getChildAt(k)!=tripEtaValue&&in.getChildAt(k) instanceof TextView)((TextView)in.getChildAt(k)).setTextColor(muted);}}
-        }
-    }
     private void applyDrivingControls(){
         if(drivingMore==null)return;
         drivingMore.setVisibility(active?View.VISIBLE:View.GONE);
@@ -1597,7 +1395,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(!navigating)drivingControlsExpanded=false;
         applyDrivingControls();
         if(drivingCompass!=null)drivingCompass.setVisibility(navigating?View.VISIBLE:View.GONE);
-        if(navigating){applyDriveBarColours(nightDisplay);
+        if(navigating){drivingPanel.applyDriveBarColours(nightDisplay);
         }else if(navigationPanel!=null){navigationPanel.setBackground(rounded(nightDisplay?DARK:Color.WHITE,22));}
         if (!navigating) {
             if (arrivalHintText != null && arrivalHintText.getTag() instanceof View)
@@ -1794,7 +1592,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Drive time such as "14 min", or null if TomTom can't route right now. */
     private static String quickEta(String key,String own,GeoMath.Point from,Destination to){return null;}
 
-    private int dp(float dp) {
+    int dp(float dp) {
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
@@ -1874,14 +1672,14 @@ public final class MainActivity extends Activity implements LocationListener {
         });
     }
 
-    private GradientDrawable rounded(int color, int radiusDp) {
+    GradientDrawable rounded(int color, int radiusDp) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         background.setCornerRadius(dp(radiusDp));
         return background;
     }
 
-    private TextView text(String content, int size, int color, boolean bold) {
+    TextView text(String content, int size, int color, boolean bold) {
         TextView view = new TextView(this);
         view.setText(content);
         view.setTextColor(color);
@@ -1891,57 +1689,10 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Music and mute on the map while driving, one tap each (like Waze's Spotify and sound buttons). */
-    private LinearLayout quickButtons;
-    private Button quickMute;
-    private Button quickSettings;
-    private void addQuickButtons(FrameLayout frame, View top) {
-        quickButtons = new LinearLayout(this);
-        quickButtons.setOrientation(LinearLayout.VERTICAL);
-        Button music = roundQuickButton("♫", "Music: play, pause or open your music app");
-        music.setOnClickListener(v -> {
-            if (musicControl == null) return;
-            if (!musicControl.hasSession()) { musicIdleTap(); return; }
-            musicControl.playPause();
-        });
-        music.setOnLongClickListener(v -> { pickMusicApp(); return true; });
-        quickMute = roundQuickButton("🔊", "Mute or unmute voice guidance");
-        quickMute.setOnClickListener(v -> {
-            setVoiceMode(voiceMode == DrivingVoicePolicy.SILENT ? DrivingVoicePolicy.NORMAL : DrivingVoicePolicy.SILENT);
-            updateQuickMute();
-        });
-        LinearLayout.LayoutParams gap = new LinearLayout.LayoutParams(dp(DRIVE_TARGET_DP), dp(DRIVE_TARGET_DP));
-        gap.bottomMargin = dp(10);
-        quickButtons.addView(music, gap);
-        quickButtons.addView(quickMute, new LinearLayout.LayoutParams(dp(DRIVE_TARGET_DP), dp(DRIVE_TARGET_DP)));
-        quickSettings = roundQuickButton("⚙", "Quick settings: camera, sound, theme, 3D buildings, traffic, speed circle");
-        quickSettings.setOnClickListener(v -> showQuickSheet());
-        // On the left, under the compass, so it never sits over the recentre button on the right.
-        FrameLayout.LayoutParams qsPos = new FrameLayout.LayoutParams(dp(DRIVE_TARGET_DP), dp(DRIVE_TARGET_DP), Gravity.TOP | Gravity.LEFT);
-        qsPos.leftMargin = dp(12); qsPos.topMargin = dp(200);
-        frame.addView(quickSettings, qsPos);
-        quickSettings.setVisibility(View.GONE);
-        FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT);
-        pos.rightMargin = dp(12); pos.topMargin = dp(200);
-        frame.addView(quickButtons, pos);
-        quickButtons.setVisibility(View.GONE);
-        // Just under the instruction card, whatever its height.
-        top.addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> {
-            int wanted = b + dp(28);
-            if (pos.topMargin != wanted) { pos.topMargin = wanted; quickButtons.requestLayout(); }
-            int qsWanted = b + dp(64);
-            if (qsPos.topMargin != qsWanted) { qsPos.topMargin = qsWanted; quickSettings.requestLayout(); }
-        });
-    }
-    private Button roundQuickButton(String label, String description) {
-        Button b = new Button(this);
-        b.setText(label); b.setTextSize(18); b.setAllCaps(false); b.setPadding(0, 0, 0, 0);
-        b.setMinWidth(dp(DRIVE_TARGET_DP)); b.setMinimumWidth(dp(DRIVE_TARGET_DP)); b.setMinHeight(dp(DRIVE_TARGET_DP)); b.setMinimumHeight(dp(DRIVE_TARGET_DP));
-        GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(PLUM);
-        b.setBackground(shape); b.setTextColor(Color.WHITE); b.setElevation(dp(6));
-        b.setContentDescription(description);
-        return b;
-    }
-    private void updateQuickMute() {
+    LinearLayout quickButtons;
+    Button quickMute;
+    Button quickSettings;
+    void updateQuickMute() {
         if (quickMute != null) quickMute.setText(voiceMode == DrivingVoicePolicy.SILENT ? "🔇" : "🔊");
     }
 
@@ -1955,7 +1706,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private Button chip(String label) {
+    Button chip(String label) {
         Button button = new Button(this);
         button.setText(label);
         button.setTextSize(12);
@@ -2541,7 +2292,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 .setNegativeButton("Cancel",null).show();
     }
 
-    private MusicControl musicControl;
+    MusicControl musicControl;
     /** Developer overlay: tile zoom, tiles loaded/missing/trimmed, points, overlay and draw time. */
     private boolean mapDebug;
     private LinearLayout musicHomeBar, musicDriveBar;
@@ -2631,7 +2382,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Nothing is playing: open the driver's music app, or let them pick one the first time. */
-    private void musicIdleTap() {
+    void musicIdleTap() {
         if (musicControl == null) return;
         List<String[]> apps = musicControl.installedApps();
         if (apps.isEmpty()) {
@@ -2643,7 +2394,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Choose which music app the strip and the music button open; also where track info is switched on. */
-    private void pickMusicApp() {
+    void pickMusicApp() {
         if (musicControl == null) return;
         List<String[]> apps = musicControl.installedApps();
         boolean granted = MusicControl.accessGranted(this);
@@ -2666,7 +2417,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Offer the arrival time as a text message to any app the driver picks. Nothing is sent without their choice. */
-    private void shareEta() {
+    void shareEta() {
         String text = EtaShare.message(destination == null ? null : destination.title,
                 EtaShare.value(String.valueOf(etaText.getText())), EtaShare.value(String.valueOf(journeyTimeText.getText())));
         if (text == null) { Toast.makeText(this, "Plan a route first, then share your arrival time", Toast.LENGTH_SHORT).show(); return; }
@@ -3042,7 +2793,7 @@ public final class MainActivity extends Activity implements LocationListener {
         return new String[]{"Full", "Normal", "Alerts only", "Silent"}[voiceMode];
     }
 
-    private void setVoiceMode(int selected) {
+    void setVoiceMode(int selected) {
         voiceMode = Math.max(DrivingVoicePolicy.FULL,
                 Math.min(DrivingVoicePolicy.SILENT, selected));
         settingsRepository.preferences().edit()
@@ -3225,7 +2976,7 @@ public final class MainActivity extends Activity implements LocationListener {
         });
     }
 
-    private void showQuickSheet() {
+    void showQuickSheet() {
         if (quickSheet != null && quickSheet.isShowing()) return;
         final android.app.Dialog d = new android.app.Dialog(this);
         quickSheet = d;
@@ -3412,13 +3163,13 @@ public final class MainActivity extends Activity implements LocationListener {
         int panel = night ? DARK : Color.WHITE;
         int foreground = night ? Color.WHITE : Color.rgb(25, 48, 62);
         int subdued = night ? Color.rgb(191, 225, 236) : Color.rgb(55, 80, 96);
-        if (navigationPanel != null) navigationPanel.setBackground(active?drivingCard(20):rounded(panel, 22));
+        if (navigationPanel != null) navigationPanel.setBackground(active?drivingPanel.drivingCard(20):rounded(panel, 22));
         if (tripMetricsRow != null)
             tripMetricsRow.setBackground(active?null:rounded(night ? DARK : Color.rgb(232, 242, 247), 14));
         // The turn card always uses the DriveMate plum with white text and cyan
         // accents, in Light and Dark alike, so it matches the header.
         if (drivingTurnCard != null)
-            drivingTurnCard.setBackground(drivingCard(28));
+            drivingTurnCard.setBackground(drivingPanel.drivingCard(28));
         for (TextView caption : tripMetricCaptions) caption.setTextColor(subdued);
         if(tripTimingNote!=null)tripTimingNote.setTextColor(subdued);
         for (TextView value : new TextView[]{tripEtaValue, tripMinutesValue,
@@ -3426,7 +3177,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 distanceText, journeyTimeText, etaText}) {
             if (value != null) value.setTextColor(foreground);
         }
-        if (active) applyDriveBarColours(night);
+        if (active) drivingPanel.applyDriveBarColours(night);
         for (TextView value : new TextView[]{topInstructionText, topDistanceText}) {
             if (value != null) value.setTextColor(Color.WHITE);
         }
@@ -4862,7 +4613,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** Parking information is requested only on demand and never guessed. */
     /** Car parks within 1 km of the destination: online search when available, else offline names. Tap one to drive there. */
-    private void findNearbyParking(){
+    void findNearbyParking(){
         if(destination==null||destination.point==null){showError("Pick a destination first.");return;}
         final Destination target=destination;final GeoMath.Point near=target.point;
         setStatus("Finding parking near "+target.title+"…");
@@ -5804,7 +5555,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(upcomingDialog!=null){upcomingDialog.dismiss();upcomingDialog=null;}
     }
 
-    private void showUpcomingManoeuvres(){
+    void showUpcomingManoeuvres(){
         if(!canInspectGuidance()){
             Toast.makeText(this,"Stop safely with a fresh GPS fix to view turns",Toast.LENGTH_SHORT).show();return;
         }
@@ -5821,7 +5572,7 @@ public final class MainActivity extends Activity implements LocationListener {
         upcomingDialog.show();
     }
 
-    private void showTrafficTimeline() {
+    void showTrafficTimeline() {
         if (!active || route == null || currentLocation == null) return;
         if (!route.trafficFresh(System.currentTimeMillis())) {
             Toast.makeText(this, "Route traffic information is old; refresh the route",
