@@ -129,7 +129,7 @@ final class NativeRegionPacks {
      * Called off the UI thread before initial routing, or while idle after a fresh location. */
     void prepareCoverage(GeoMath.Point from,GeoMath.Point to,LocalRoutingPack.Progress progress)throws Exception{
         try{candidates(from,to);return;}catch(IOException missing){}
-        if(!wifi())throw new IOException("Routing map missing · connect to the internet (not roaming) to download this area automatically");
+        if(!wifi())throw new IOException(blocked("Routing map missing · connect to the internet (not roaming) to download this area automatically"));
         MapCatalog.refresh(app,false);
         Entry selected=null;
         for(Entry e:covering(from))if(to==null||e.covers(to)){selected=e;break;}
@@ -147,7 +147,9 @@ final class NativeRegionPacks {
         install(selected,progress);
         candidates(from,to); // A downloaded manifest alone is not evidence the graph opens.
     }
-    private boolean wifi(){return MapNetworkPolicy.allowedNow(app);}
+    private boolean wifi(){return MapNetworkPolicy.downloadAllowedNow(app);}
+    /** The Wi-Fi-only message when that is the reason, else the given text. */
+    private String blocked(String otherwise){String w=MapNetworkPolicy.waitingForWifi(app);return w!=null?w:otherwise;}
     private static String hex(byte[] bytes){StringBuilder s=new StringBuilder();for(byte x:bytes)s.append(String.format(Locale.ROOT,"%02x",x&255));return s.toString();}
     static JSONObject validateManifest(Entry e,byte[] raw)throws Exception{
         if(raw.length>MAX_MANIFEST||!DmTileEngine.sha(raw).equals(e.manifestSha))throw new IOException("Regional manifest hash mismatch");
@@ -226,7 +228,7 @@ final class NativeRegionPacks {
     private HttpURLConnection connect(Entry e)throws Exception{
         URL url=new URL("https://github.com/phuk-prog/Drivemate-map/releases/download/"+e.tag+"/"+e.asset);
         for(int i=0;i<6;i++){
-            if(!wifi())throw new IOException("Regional download needs a working internet connection (not roaming)");
+            if(!wifi())throw new IOException(blocked("Regional download needs a working internet connection (not roaming)"));
             if(!"https".equals(url.getProtocol())||!(url.getHost().equals("github.com")||url.getHost().endsWith(".githubusercontent.com")))throw new IOException("Unexpected map host");
             HttpURLConnection c=(HttpURLConnection)url.openConnection();c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("Accept-Encoding","identity");
             int status=c.getResponseCode();if(status==200)return c;
@@ -236,7 +238,7 @@ final class NativeRegionPacks {
     private static void remove(File f){File[] children=f.listFiles();if(children!=null)for(File child:children)remove(child);f.delete();}
     synchronized void install(Entry e,LocalRoutingPack.Progress progress)throws Exception{
         if(installed(e)){open(e);return;}
-        if(!wifi())throw new IOException("Connect to the internet first (not roaming)");
+        if(!wifi())throw new IOException(blocked("Connect to the internet first (not roaming)"));
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Regional storage unavailable");
         if(root.getUsableSpace()<2L*e.bytes+32_000_000)throw new IOException("Insufficient regional map space");
         File zip=new File(root,e.id+".download"),stage=new File(root,e.id+".stage"),dest=folder(e);

@@ -24,13 +24,13 @@ final class SettingsGroups {
             new Group("Navigation", false, 39, 17, 4, 0, 55, 59, 61, 10, 11, 20, 21, 12),
             new Group("Alerts", false, 16, 18, 15, 50, 51, 58),
             new Group("Map, display and units", false, 38, 6, 7, 14, 23, 30, 52, 53, 56, 57, 5),
-            new Group("Offline maps", false, 49, 40, 32, 28, 27, 9),
+            new Group("Offline maps", false, 49, 40, 32, 28, 27, 9, 62, 63),
             new Group("About and diagnostics", false, 13, 22, 41, 42, 44, 45, 46, 47, 48),
             new Group("Developer", true, 37, 8, 19, 24, 25, 26, 29),
     };
 
     /** Number of items the activity provides; every index 0..TOTAL-1 is in exactly one group. */
-    static final int TOTAL = 62;
+    static final int TOTAL = 64;
 
     /** Items that act on the map (find parked car, free driving, pilot screen): the settings screen closes first. */
     static final int[] CLOSES_SCREEN = {21, 29, 30};

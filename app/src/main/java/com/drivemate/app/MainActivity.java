@@ -1790,7 +1790,9 @@ public final class MainActivity extends Activity implements LocationListener {
                 "Alert types · " + alertTypesSummary(),
                 "Our time estimates on your trips",
                 "Pocket mode (screen can switch off) · " + (pocketMode ? "On" : "Off"),
-                "Vehicle height for low bridges · " + (LowBridge.vehicleHeightM > 0 ? LowBridge.vehicleHeightM + " m" : "Off")
+                "Vehicle height for low bridges · " + (LowBridge.vehicleHeightM > 0 ? LowBridge.vehicleHeightM + " m" : "Off"),
+                "Download maps on Wi-Fi only · " + (MapNetworkPolicy.wifiOnly(this) ? "On" : "Off · mobile data allowed"),
+                "Storage used by maps"
         };
     }
 
@@ -2023,8 +2025,29 @@ public final class MainActivity extends Activity implements LocationListener {
                             settingsRepository.preferences().edit()
                                     .putBoolean("all_voice_warnings", allWarningsEnabled).apply();
                             break;
+                        case 62: {
+                            boolean on = !MapNetworkPolicy.wifiOnly(this);
+                            MapNetworkPolicy.setWifiOnly(this, on);
+                            setStatus(on ? "Maps download on Wi-Fi only" : "Maps may download on mobile data (not roaming)");
+                            break;
+                        }
+                        case 63: showStorageSummary(); break;
                         default: break;
         }
+    }
+
+    /** Sizes of the downloaded map and route data, worked out off the main thread. */
+    private void showStorageSummary() {
+        setStatus("Measuring map storage…");
+        new Thread(() -> {
+            final String text = StorageSummary.describe(getFilesDir(), getCacheDir());
+            runOnUiThread(() -> {
+                if (isFinishing()) return;
+                new AlertDialog.Builder(this).setTitle("Storage used by maps").setMessage(text)
+                        .setPositiveButton("Manage map areas", (d, w) -> showMapAreas())
+                        .setNegativeButton("Close", null).show();
+            });
+        }, "dm-storage-summary").start();
     }
 
     private String appVersionName() {
@@ -2586,7 +2609,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private void maybePrepareRoutingArea(Location fix){
         long now=SystemClock.elapsedRealtime();
         if(active||route!=null||routing||downloadingLocalPack||isFinishing()
-                ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!MapNetworkPolicy.allowedNow(this)
+                ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!MapNetworkPolicy.downloadAllowedNow(this)
                 ||!LocationTime.freshForRouting(fix))return;
         lastRoutingAreaCheck=now;downloadingLocalPack=true;preparingRoutingArea=true;
         final GeoMath.Point here=gpsPoint(fix);final Context app=getApplicationContext();

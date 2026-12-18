@@ -8,7 +8,7 @@ import java.util.concurrent.*;
 
 /**
  * The downloads nobody has to ask for: the detailed map of the area the phone is in, newer versions of the areas
- * already on it, and then the UK route files. Wi-Fi or mobile data, never while roaming. Runs on its own thread for
+ * already on it, and then the UK route files. Wi-Fi only by default (the owner can allow mobile data), never while roaming. Runs on its own thread for
  * the life of the process, so planning and driving are never held up; a stopped download carries on next time.
  */
 final class AutoDownloads {
@@ -106,7 +106,11 @@ final class AutoDownloads {
         double moved = lastPlace == null ? Double.MAX_VALUE : GeoMath.distance(lastPlace, here);
         if (!due(now, lastRun, failed, moved)) return;
         Context app = context.getApplicationContext();
-        if (!MapNetworkPolicy.allowedNow(app)) return;
+        if (!MapNetworkPolicy.downloadAllowedNow(app)) {
+            String wait = MapNetworkPolicy.waitingForWifi(app);
+            if (wait != null) problem(wait);
+            return;
+        }
         running = true;
         lastRun = now;
         lastPlace = here;
@@ -204,7 +208,7 @@ final class AutoDownloads {
         } finally { release(ROUTES); }
     }
 
-    /** Shows how far a download is, and stops it if the connection starts roaming or drops. */
+    /** Shows how far a download is, and stops it if the connection starts roaming, drops, or leaves Wi-Fi when that is required. */
     private static MapPackDownloader.Progress progress(Context app, String name, String item) {
         final long[] last = {0};
         return (done, total) -> {
@@ -213,7 +217,7 @@ final class AutoDownloads {
             if (now - last[0] < 1000) return true;
             last[0] = now;
             say("Downloading " + name + " · " + (done * 100 / Math.max(1, total)) + "%");
-            return MapNetworkPolicy.allowedNow(app);
+            return MapNetworkPolicy.downloadAllowedNow(app);
         };
     }
 

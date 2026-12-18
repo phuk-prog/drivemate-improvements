@@ -113,7 +113,7 @@ final class SetupController {
         handler.removeCallbacks(tick);
         if (layer == null) return;
         AutoDownloads.State s = AutoDownloads.state();
-        boolean online = MapNetworkPolicy.allowedNow(a);
+        boolean online = MapNetworkPolicy.downloadAllowedNow(a);
         boolean ready = routesReady();
         if (ready && !s.running) prefs().edit().putBoolean(DONE, true).apply();
         if (a.currentLocation != null && !ready)
@@ -190,6 +190,11 @@ final class SetupController {
                     : "The download stopped. It will try again by itself in a minute.");
             items(column, s);
             space(column);
+            if (MapNetworkPolicy.waitingForWifi(a) != null)
+                column.addView(button("Use mobile data for map downloads", false, () -> {
+                    MapNetworkPolicy.setWifiOnly(a, false);
+                    shown = null;
+                }), row(18, 56));
             column.addView(button("Carry on to the map", true, () -> go(Stage.MAP)), row(18, 56));
         } else if (stage == Stage.LOCATION) {
             space(column);
