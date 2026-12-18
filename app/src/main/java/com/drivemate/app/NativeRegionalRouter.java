@@ -14,14 +14,14 @@ final class NativeRegionalRouter {
     NativeRegionalRouter(Context context,RoutePreferences preferences){app=context.getApplicationContext();this.preferences=preferences;}
     /** Counters for the diagnostics report: searches, failures, snap distances, alternatives. */
     static final RoutingStats STATS=new RoutingStats();
-    TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to)throws Exception{return preview(from,to,Double.NaN);}
-    TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to,double travelBearing,
+    NavRoute preview(GeoMath.Point from,GeoMath.Point to)throws Exception{return preview(from,to,Double.NaN);}
+    NavRoute preview(GeoMath.Point from,GeoMath.Point to,double travelBearing,
                             boolean prepareArea,LocalRoutingPack.Progress progress)throws Exception{
         if(prepareArea&&CoreRouter.installed(app)==null)new NativeRegionPacks(app).prepareCoverage(from,to,progress);
         return preview(from,to,travelBearing);
     }
     /** @param travelBearing car heading so the route starts at a junction ahead of the car, or NaN when unknown */
-    TomTomApi.Route preview(GeoMath.Point from,GeoMath.Point to,double travelBearing)throws Exception{
+    NavRoute preview(GeoMath.Point from,GeoMath.Point to,double travelBearing)throws Exception{
         STATS.recordRequest();
         try{return plan(from,to,travelBearing,null);}
         catch(Exception failure){
@@ -31,9 +31,9 @@ final class NativeRegionalRouter {
         }
     }
     /** A second route over different roads, or an IOException when none is distinct and fast enough. */
-    TomTomApi.Route alternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,TomTomApi.Route primary)throws Exception{
+    NavRoute alternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,NavRoute primary)throws Exception{
         if(primary==null||primary.geometryWays.isEmpty())throw new IOException("No primary route to differ from");
-        TomTomApi.Route alt;
+        NavRoute alt;
         try{alt=plan(from,to,travelBearing,new HashSet<>(primary.geometryWays));}
         catch(IOException none){STATS.recordAlternative(false);throw none;}
         boolean ok=AlternativeRoutes.accept(primary.points,primary.timeSeconds,alt.points,alt.timeSeconds);
@@ -42,16 +42,16 @@ final class NativeRegionalRouter {
         return alt;
     }
     /** A third route: avoids the roads of both the main route and the first alternative, and must differ from both. */
-    TomTomApi.Route secondAlternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,TomTomApi.Route primary,TomTomApi.Route first)throws Exception{
+    NavRoute secondAlternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,NavRoute primary,NavRoute first)throws Exception{
         if(primary==null||first==null||primary.geometryWays.isEmpty())throw new IOException("No routes to differ from");
         Set<Long> avoid=new HashSet<>(primary.geometryWays);avoid.addAll(first.geometryWays);
-        TomTomApi.Route alt=plan(from,to,travelBearing,avoid);
+        NavRoute alt=plan(from,to,travelBearing,avoid);
         boolean ok=AlternativeRoutes.accept(primary.points,primary.timeSeconds,alt.points,alt.timeSeconds)
                 &&AlternativeRoutes.accept(first.points,first.timeSeconds,alt.points,alt.timeSeconds);
         if(!ok)throw new IOException("No distinct third route");
         return alt;
     }
-    private TomTomApi.Route plan(GeoMath.Point from,GeoMath.Point to,double travelBearing,Set<Long> penalisedWays)throws Exception{
+    private NavRoute plan(GeoMath.Point from,GeoMath.Point to,double travelBearing,Set<Long> penalisedWays)throws Exception{
         CoreRouter core=CoreRouter.installed(app);
         if(core!=null){
             // Where the core finds nothing, the installed road packs still get their turn.
@@ -65,7 +65,7 @@ final class NativeRegionalRouter {
             try{
                 DmTileEngine.Route path=region.engine.route(from,to,null,travelBearing,penalisedWays,preferences);
                 for(GeoMath.Point p:path.points)if(!region.covers(p))throw new DmTileEngine.CoverageException("Route crosses unverified regional boundary");
-                TomTomApi.Route converted=convert(region,path,from,to);
+                NavRoute converted=convert(region,path,from,to);
                 STATS.recordSuccess(path.expansions,path.ms);
                 return converted;
             }catch(Exception noPath){
@@ -80,8 +80,8 @@ final class NativeRegionalRouter {
     }
     /** Explicit reroute preview, reconstructed using the same verified graph and destination.
      * Never returns an old path as a successful replacement on missing coverage. */
-    TomTomApi.Route reroutePreview(GeoMath.Point from,GeoMath.Point destination)throws Exception{return preview(from,destination);}
-    static TomTomApi.Route convert(DmUnifiedRegion region,DmTileEngine.Route path,GeoMath.Point from,GeoMath.Point to)throws Exception{
+    NavRoute reroutePreview(GeoMath.Point from,GeoMath.Point destination)throws Exception{return preview(from,destination);}
+    static NavRoute convert(DmUnifiedRegion region,DmTileEngine.Route path,GeoMath.Point from,GeoMath.Point to)throws Exception{
         if(path.points.size()>=2)STATS.recordSnap(GeoMath.distance(from,path.points.get(0)),GeoMath.distance(to,path.points.get(path.points.size()-1)));
         // The engine snaps to junctions up to 350 m away, so allow the route to start up to 250 m from
         // the GPS fix (the join-the-route logic handles that) and end up to 350 m from the destination
@@ -94,7 +94,7 @@ final class NativeRegionalRouter {
         // Exit counts and forks need extra map lookups. If they fail the route still gets plain wording.
         JunctionDetail[] details=null;
         try{details=region.engine.junctionDetails(path);}catch(Exception noDetail){details=null;}
-        List<TomTomApi.Instruction> instructions=NativeManeuvers.steps(path.points,path.ways,tags,choices,details);
+        List<RouteInstruction> instructions=NativeManeuvers.steps(path.points,path.ways,tags,choices,details);
         NativeMapScene scene=region.nativeScene(path);
         List<RouteIntelligence.LaneSection> lanes=NativeManeuvers.lanes(path.points,path.ways,tags,instructions,
                 NativeManeuvers.directions(path.points,path.ways,scene));
@@ -104,7 +104,7 @@ final class NativeRegionalRouter {
             if(i>0)offsets[i]=offsets[i-1]+GeoMath.distance(path.points.get(i-1),path.points.get(i));
             elapsed[i]=path.elapsedSeconds.get(i);
         }
-        TomTomApi.Route route=new TomTomApi.Route(path.points,instructions,GeoMath.length(path.points),
+        NavRoute route=new NavRoute(path.points,instructions,GeoMath.length(path.points),
                 Math.max(1,(int)Math.ceil(path.seconds)),0,lanes,limits,Collections.emptyList(),PROVIDER,new RouteTiming(offsets,elapsed));
         route.geometrySourceSha=region.parentSource;route.geometryWays=path.ways;
         route.nativeScene=scene;
@@ -139,17 +139,17 @@ final class NativeRegionalRouter {
         try{cameras=Collections.unmodifiableList(region.engine.speedCameras(bounds));}catch(Exception ignored){}
         return new RoadContext(Collections.unmodifiableList(ways),bounds,geometry,cameras);
     }
-    List<TomTomApi.Destination> search(String query,GeoMath.Point near)throws Exception{
+    List<Destination> search(String query,GeoMath.Point near)throws Exception{
         String q=query==null?"":query.trim();if(q.length()<2||q.length()>100)return Collections.emptyList();
         NativeRegionPacks packs=new NativeRegionPacks(app);
         DmUnifiedRegion region;
         try{region=near==null?NativeRegionPacks.stockport(app):packs.select(near,null);}catch(IOException noRegion){return Collections.emptyList();}
         List<JSONArray> rows=region.engine.regionalSearch(q,near);
-        List<TomTomApi.Destination> out=new ArrayList<>();
+        List<Destination> out=new ArrayList<>();
         for(JSONArray row:rows){
             GeoMath.Point p=new GeoMath.Point(row.getInt(1)/1e6,row.getInt(2)/1e6);
             if(!region.covers(p))continue;
-            out.add(new TomTomApi.Destination(row.getString(0),row.optString(3,"Mapped place"),p));
+            out.add(new Destination(row.getString(0),row.optString(3,"Mapped place"),p));
         }
         // A postcode or mapped address is a location, never an inferred driveway/entrance.
         // Already best text match first, then nearest: re-sorting by distance alone threw the text order away.

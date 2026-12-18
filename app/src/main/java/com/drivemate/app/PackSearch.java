@@ -29,7 +29,7 @@ final class PackSearch {
     }
 
     /** radiusTiles: ring sizes to try in order, e.g. {2, 5, 9}. Stops at the first ring with enough results. */
-    static List<TomTomApi.Destination> search(Tiles tiles, String query, GeoMath.Point near, int[] radiusTiles) {
+    static List<Destination> search(Tiles tiles, String query, GeoMath.Point near, int[] radiusTiles) {
         String q = normalize(query);
         if (q.length() < 2 || near == null || tiles == null) return Collections.emptyList();
         String[] words = q.split(" ");
@@ -71,10 +71,10 @@ final class PackSearch {
     /** Only real matches (not typo guesses) end the search outward: a guess should not stop a wider look for the exact name. */
     private static int distinct(List<Hit> hits) { List<Hit> good = new ArrayList<>(); for (Hit h : hits) if (h.score >= 1) good.add(h); return rank(good).size(); }
 
-    private static List<TomTomApi.Destination> rank(List<Hit> hits) {
+    private static List<Destination> rank(List<Hit> hits) {
         List<Hit> sorted = new ArrayList<>(hits);
         Collections.sort(sorted, (a, b) -> a.score != b.score ? Double.compare(b.score, a.score) : Double.compare(a.distance, b.distance));
-        List<TomTomApi.Destination> out = new ArrayList<>();
+        List<Destination> out = new ArrayList<>();
         List<Hit> kept = new ArrayList<>();
         for (Hit h : sorted) {
             boolean dup = false;
@@ -83,7 +83,7 @@ final class PackSearch {
             }
             if (dup) continue;
             kept.add(h);
-            out.add(new TomTomApi.Destination(h.name, h.kind, h.point));
+            out.add(new Destination(h.name, h.kind, h.point));
             if (out.size() >= MAX_RESULTS) break;
         }
         return out;

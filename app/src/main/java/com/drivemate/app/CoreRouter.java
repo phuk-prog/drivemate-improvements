@@ -51,7 +51,7 @@ final class CoreRouter {
      * @param differentFrom ways of the route already shown, to get another one, or null for the best route
      * @param heading the way the car is pointing, in degrees, or NaN
      */
-    TomTomApi.Route route(GeoMath.Point from, GeoMath.Point to, RoutePreferences preferences, Set<Long> differentFrom,
+    NavRoute route(GeoMath.Point from, GeoMath.Point to, RoutePreferences preferences, Set<Long> differentFrom,
                           double heading) throws IOException {
         List<DmCoreEngine.Route> found = engine.routes(from, to, preferences, differentFrom == null ? 1 : 3, heading);
         for (DmCoreEngine.Route path : found)
@@ -62,7 +62,7 @@ final class CoreRouter {
         throw new IOException("No distinct alternative route");
     }
 
-    private TomTomApi.Route convert(DmCoreEngine.Route path, GeoMath.Point from, GeoMath.Point to) throws IOException {
+    private NavRoute convert(DmCoreEngine.Route path, GeoMath.Point from, GeoMath.Point to) throws IOException {
         int n = path.points.size();
         if (n < 2) throw new IOException("Route endpoints too far from verified road nodes");
         NativeRegionalRouter.STATS.recordSnap(GeoMath.distance(from, path.points.get(0)), GeoMath.distance(to, path.points.get(n - 1)));
@@ -84,7 +84,7 @@ final class CoreRouter {
             details[i] = JunctionDetail.of(classes, bearings,
                     GeoMath.bearingDegrees(path.points.get(i), path.points.get(i + 1)), false, 0);
         }
-        List<TomTomApi.Instruction> instructions = NativeManeuvers.steps(path.points, path.ways, tags, choices, details);
+        List<RouteInstruction> instructions = NativeManeuvers.steps(path.points, path.ways, tags, choices, details);
         // Which way along the road's drawing the car travels is only certain on one-way roads.
         Boolean[] forward = new Boolean[path.ways.size()];
         for (int i = 0; i < forward.length; i++) {
@@ -101,7 +101,7 @@ final class CoreRouter {
         for (int i = 0; i < n - 1; i++) wayOfStep[i] = path.ways.get(i);
         double[] elapsed = RouteDelays.along(path.points, wayOfStep, offsets, kinds);
         for (int i = 0; i < n; i++) elapsed[i] += path.elapsedSeconds.get(i);
-        TomTomApi.Route route = new TomTomApi.Route(path.points, instructions, GeoMath.length(path.points),
+        NavRoute route = new NavRoute(path.points, instructions, GeoMath.length(path.points),
                 Math.max(1, (int) Math.ceil(elapsed[n - 1])), 0,
                 NativeManeuvers.lanes(path.points, path.ways, tags, instructions, forward),
                 NativeManeuvers.limits(path.points, path.ways, tags), Collections.emptyList(),

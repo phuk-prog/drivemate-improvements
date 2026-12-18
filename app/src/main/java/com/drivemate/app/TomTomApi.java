@@ -23,60 +23,6 @@ import java.util.Locale;
 public final class TomTomApi {
     private TomTomApi() {}
 
-    public static final class Destination {
-        public final String title;
-        public final String address;
-        public final GeoMath.Point point;
-        /** Main POI entrance only when explicitly returned by TomTom Search. */
-        public final GeoMath.Point mainEntrance;
-        public Destination(String title, String address, GeoMath.Point point) {
-            this(title, address, point, null);
-        }
-        public Destination(String title, String address, GeoMath.Point point,
-                           GeoMath.Point mainEntrance) {
-            this.title = title;
-            this.address = address;
-            this.point = point;
-            this.mainEntrance = ArrivalPolicy.trustedEntrance(mainEntrance, point)
-                    ? mainEntrance : null;
-        }
-        public String toString() {
-            return address.isEmpty() || address.equals(title) ? title : title + " — " + address;
-        }
-    }
-
-    public static final class Instruction {
-        public final double routeOffsetMetres;
-        public final String message;
-        public final String maneuver;
-        public final String junctionType;
-        public final int exitNumber;
-        public final double turnAngleDegrees;
-        public final String street;
-        public final String signpost;
-        public final String highwayExit;
-        public final String roadNumbers;
-        public final String drivingSide;
-        public Instruction(double routeOffsetMetres, String message, String maneuver,
-                           String junctionType, int exitNumber, double turnAngleDegrees,
-                           String street, String signpost) {
-            this(routeOffsetMetres,message,maneuver,junctionType,exitNumber,turnAngleDegrees,street,signpost,"","","");
-        }
-        public Instruction(double routeOffsetMetres,String message,String maneuver,
-                           String junctionType,int exitNumber,double turnAngleDegrees,
-                           String street,String signpost,String highwayExit,String roadNumbers,String drivingSide) {
-            this.routeOffsetMetres = routeOffsetMetres;
-            this.message = message;
-            this.maneuver = maneuver;
-            this.junctionType = junctionType;
-            this.exitNumber = exitNumber;
-            this.turnAngleDegrees = turnAngleDegrees;
-            this.street = street;
-            this.signpost = signpost;
-            this.highwayExit=highwayExit; this.roadNumbers=roadNumbers; this.drivingSide=drivingSide;
-        }
-    }
-
     private static String instructionRoadNumbers(JSONArray values) {
         if(values==null)return "";
         StringBuilder out=new StringBuilder();
@@ -87,87 +33,6 @@ public final class TomTomApi {
             out.append(value);
         }
         return out.toString();
-    }
-
-    public static final class Route {
-        public final List<GeoMath.Point> points;
-        final RouteProjectionIndex projectionIndex;
-        /** Prepared once with the route, normally on the routing worker. */
-        final RouteRenderGeometry renderGeometry;
-        final RouteMotionIndex motionIndex;
-        final NavigationMatch initialMatcher;
-        private volatile RouteDeadReckoner.BridgeData bridgeData;
-        RouteDeadReckoner.BridgeData prepareBridge(){
-            RouteDeadReckoner.BridgeData data=bridgeData;
-            if(data==null||data.scene!=nativeScene){data=new RouteDeadReckoner.BridgeData(this);bridgeData=data;}
-            return data;
-        }
-        public final List<Instruction> instructions;
-        final double[] instructionOffsets;
-        public final double lengthMetres;
-        public final int timeSeconds;
-        final RouteTiming timing;
-        public final int trafficDelaySeconds;
-        public final long fetchedAtMs;
-        volatile long trafficFetchedAtMs;
-        public final String provider;
-        /** Planned while driving because the car left the previous route: guidance carries on with no join stage. */
-        volatile boolean fromReroute;
-        // Optional proof from the exact hosted routing graph; never changes guidance.
-        String geometrySourceSha = "";
-        List<Long> geometryWays = java.util.Collections.emptyList();
-        NativeMapScene nativeScene;
-        /** A long-distance core route has no road picture; it carries its road names and warnings here instead. */
-        java.util.Map<Long,String> wayNames;
-        NativeRouteIntelligence.Result roadside;
-        /** Set when the nearest road that can be legally reached is some way from the place asked for. */
-        String shortNotice = "";
-        /** Online timing and traffic on local roads (OnlineRouteOnLocalRoads): shown as a live-traffic route. */
-        volatile boolean liveTraffic;
-        boolean live(){return liveTraffic||"TomTom".equals(provider);}
-        boolean trafficFresh(long now){return TrafficTimingPolicy.fresh(live(),trafficFetchedAtMs,now);}
-        String timingLabel(long now){return TrafficTimingPolicy.label(live(),trafficFetchedAtMs,now);}
-        long remainingSeconds(double along){return timing.remainingSeconds(along);}
-        public final List<RouteIntelligence.LaneSection> laneSections;
-        public final List<RouteIntelligence.SpeedSection> speedSections;
-        public final List<RouteIntelligence.TrafficSection> trafficSections;
-        Route(List<GeoMath.Point> points, List<Instruction> instructions,
-              double lengthMetres, int timeSeconds, int trafficDelaySeconds,
-              List<RouteIntelligence.LaneSection> laneSections,
-              List<RouteIntelligence.SpeedSection> speedSections,
-              List<RouteIntelligence.TrafficSection> trafficSections) {
-            this(points,instructions,lengthMetres,timeSeconds,trafficDelaySeconds,laneSections,speedSections,trafficSections,"TomTom");
-        }
-        Route(List<GeoMath.Point> points, List<Instruction> instructions, double lengthMetres, int timeSeconds, int trafficDelaySeconds, List<RouteIntelligence.LaneSection> laneSections, List<RouteIntelligence.SpeedSection> speedSections, List<RouteIntelligence.TrafficSection> trafficSections, String provider) {
-            this(points,instructions,lengthMetres,timeSeconds,trafficDelaySeconds,laneSections,speedSections,trafficSections,provider,null);
-        }
-        Route(List<GeoMath.Point> points,List<Instruction> instructions,double lengthMetres,int timeSeconds,int trafficDelaySeconds,
-              List<RouteIntelligence.LaneSection> laneSections,List<RouteIntelligence.SpeedSection> speedSections,
-              List<RouteIntelligence.TrafficSection> trafficSections,String provider,RouteTiming timing){
-            this.provider = provider;
-            timeSeconds = VehicleSpeedCap.adjust(timeSeconds, lengthMetres);
-            this.points = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(points));
-            this.projectionIndex = new RouteProjectionIndex(this.points);
-            this.renderGeometry = new RouteRenderGeometry(this.points);
-            this.motionIndex = this.points.isEmpty()?null:new RouteMotionIndex(this.points);
-            this.initialMatcher = this.points.size()<2?null:new NavigationMatch(this.points);
-            this.instructions = java.util.Collections.unmodifiableList(new java.util.ArrayList<>(instructions));
-            this.instructionOffsets=new double[this.instructions.size()];
-            for(int i=0;i<instructionOffsets.length;i++)instructionOffsets[i]=this.instructions.get(i).routeOffsetMetres;
-            this.lengthMetres = lengthMetres;
-            this.timeSeconds = timeSeconds;
-            this.timing=timing==null?RouteTiming.proportional(lengthMetres,timeSeconds):timing;
-            if(timing!=null&&(!Double.isFinite(lengthMetres)||Math.abs(timing.length()-lengthMetres)>0.01))
-                throw new IllegalArgumentException("Timing and route geometry disagree");
-            if(timing!=null&&timing.remainingSeconds(0)!=Math.max(0,timeSeconds))
-                throw new IllegalArgumentException("Timing and route duration disagree");
-            this.trafficDelaySeconds = trafficDelaySeconds;
-            this.fetchedAtMs = System.currentTimeMillis();
-            this.trafficFetchedAtMs=this.fetchedAtMs;
-            this.laneSections = laneSections;
-            this.speedSections = speedSections;
-            this.trafficSections = trafficSections;
-        }
     }
 
     /** TomTom v1 route-indexed TEC causes; TISA ITSTF20001 v1.5 tables 3-4 and 3-5.
@@ -287,11 +152,11 @@ public final class TomTomApi {
         }
     }
     interface RouteRequest { JSONObject get(String url) throws IOException, JSONException; }
-    public static Route route(String key, GeoMath.Point start, GeoMath.Point destination)
+    public static NavRoute route(String key, GeoMath.Point start, GeoMath.Point destination)
             throws IOException, JSONException {
         return route(key,start,destination,TomTomApi::requestJson);
     }
-    static Route route(String key, GeoMath.Point start, GeoMath.Point destination, RouteRequest request)
+    static NavRoute route(String key, GeoMath.Point start, GeoMath.Point destination, RouteRequest request)
             throws IOException, JSONException {
         String pair = coordinate(start.lat) + "," + coordinate(start.lon) + ":"
                 + coordinate(destination.lat) + "," + coordinate(destination.lon);
@@ -351,7 +216,7 @@ public final class TomTomApi {
     }
 
     /** Package-private to test real response shapes without network/API keys. */
-    static Route parseRoute(JSONObject response) throws IOException, JSONException {
+    static NavRoute parseRoute(JSONObject response) throws IOException, JSONException {
         JSONArray routes = response.optJSONArray("routes");
         if (routes == null || routes.length() == 0) {
             throw new IOException("TomTom did not return a drivable route.");
@@ -387,7 +252,7 @@ public final class TomTomApi {
         }
         if (points.size() < 2) throw new EmptyGeometryException(summary.optDouble("lengthInMeters",Double.NaN));
 
-        List<Instruction> steps = new ArrayList<>();
+        List<RouteInstruction> steps = new ArrayList<>();
         JSONObject guidance = route.optJSONObject("guidance");
         JSONArray instructions = guidance == null ? null : guidance.optJSONArray("instructions");
         if (instructions != null) {
@@ -395,7 +260,7 @@ public final class TomTomApi {
                 JSONObject instruction = instructions.getJSONObject(i);
                 String text = instruction.optString("message", "").trim();
                 if (!text.isEmpty()) {
-                    steps.add(new Instruction(
+                    steps.add(new RouteInstruction(
                             instruction.optDouble("routeOffsetInMeters", 0), text,
                             instruction.optString("maneuver", ""),
                             instruction.optString("junctionType", ""),
@@ -410,7 +275,7 @@ public final class TomTomApi {
             }
         }
         steps.sort(Comparator.comparingDouble(item -> item.routeOffsetMetres));
-        if (steps.isEmpty()) throw new IOException("Route has no voice guidance instructions.");
+        if (steps.isEmpty()) throw new IOException("NavRoute has no voice guidance instructions.");
 
         List<RouteIntelligence.LaneSection> laneSections = new ArrayList<>();
         List<RouteIntelligence.SpeedSection> speedSections = new ArrayList<>();
@@ -476,7 +341,7 @@ public final class TomTomApi {
                 }
             }
         }
-        return new Route(points, steps, summary.getDouble("lengthInMeters"),
+        return new NavRoute(points, steps, summary.getDouble("lengthInMeters"),
                 summary.getInt("travelTimeInSeconds"),
                 summary.optInt("trafficDelayInSeconds", 0),
                 laneSections, speedSections, trafficSections);

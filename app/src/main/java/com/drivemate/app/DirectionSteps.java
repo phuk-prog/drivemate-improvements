@@ -19,11 +19,11 @@ final class DirectionSteps {
     }
 
     /** Steps still ahead of {@code alongMetres}; distance is from the current position. */
-    static List<Row> ahead(List<TomTomApi.Instruction> steps, double alongMetres, boolean metric) {
+    static List<Row> ahead(List<RouteInstruction> steps, double alongMetres, boolean metric) {
         List<Row> out = new ArrayList<>();
         if (steps == null) return out;
         for (int i = 0; i < steps.size(); i++) {
-            TomTomApi.Instruction s = steps.get(i);
+            RouteInstruction s = steps.get(i);
             if (s == null || s.routeOffsetMetres < alongMetres - 1) continue;
             String glyph = JunctionIntelligence.glyph(s, JunctionIntelligence.classify(s.maneuver, s.junctionType));
             String text = s.message == null ? "" : s.message.trim();

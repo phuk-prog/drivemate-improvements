@@ -13,10 +13,10 @@ final class SessionRouting {
         final Kind kind;final int saving;final long assessedElapsed=android.os.SystemClock.elapsedRealtime();
         Decision(Kind kind,int saving){this.kind=kind;this.saving=saving;}
     }
-    static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
+    static NavRoute calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing)throws Exception{
         return calculate(app,start,end,bearing,false,message->{});
     }
-    static TomTomApi.Route calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing,
+    static NavRoute calculate(Context app,GeoMath.Point start,GeoMath.Point end,double bearing,
                                      boolean prepareArea,LocalRoutingPack.Progress progress)throws Exception{
         SharedPreferences prefs=app.getSharedPreferences("drivemate_settings",Context.MODE_PRIVATE);
         String key=prefs.getString("incident_enhancement_key","");
@@ -29,25 +29,25 @@ final class SessionRouting {
         final String fallbackKey=key;final boolean connected=online;
         RoutePreferences options=new DriveSettingsRepository(app).routePreferences();
         // The optional provider is not passed avoidance options. Never use it for a restricted request.
-        TomTomApi.Route result=options.choose(
+        NavRoute result=options.choose(
                 ()->new NativeRegionalRouter(app,options).preview(start,end,bearing,prepareArea,progress),
                 ()->OnlineFirst.route(fallbackKey,start,end,connected));
         if(result==null)throw new java.io.IOException("No local route. Download a routing area covering the journey, or enable the optional TomTom fallback.");
         result.prepareBridge();return result;
     }
     /** A second, genuinely different route for the preview (local routes only); throws when none is distinct and fast enough. */
-    static TomTomApi.Route alternative(Context app,GeoMath.Point start,GeoMath.Point end,TomTomApi.Route primary)throws Exception{
+    static NavRoute alternative(Context app,GeoMath.Point start,GeoMath.Point end,NavRoute primary)throws Exception{
         RoutePreferences options=new DriveSettingsRepository(app).routePreferences();
-        TomTomApi.Route alt=new NativeRegionalRouter(app,options).alternative(start,end,Double.NaN,primary);
+        NavRoute alt=new NativeRegionalRouter(app,options).alternative(start,end,Double.NaN,primary);
         alt.prepareBridge();return alt;
     }
     /** A third route for the preview (local routes only); throws when none is distinct and fast enough. */
-    static TomTomApi.Route secondAlternative(Context app,GeoMath.Point start,GeoMath.Point end,TomTomApi.Route primary,TomTomApi.Route first)throws Exception{
+    static NavRoute secondAlternative(Context app,GeoMath.Point start,GeoMath.Point end,NavRoute primary,NavRoute first)throws Exception{
         RoutePreferences options=new DriveSettingsRepository(app).routePreferences();
-        TomTomApi.Route alt=new NativeRegionalRouter(app,options).secondAlternative(start,end,Double.NaN,primary,first);
+        NavRoute alt=new NativeRegionalRouter(app,options).secondAlternative(start,end,Double.NaN,primary,first);
         alt.prepareBridge();return alt;
     }
-    static Decision assess(boolean first,boolean active,TomTomApi.Route oldRoute,TomTomApi.Route candidate,GeoMath.Point start,Location fix,boolean lostRoute,int mode,long now){
+    static Decision assess(boolean first,boolean active,NavRoute oldRoute,NavRoute candidate,GeoMath.Point start,Location fix,boolean lostRoute,int mode,long now){
         GeoMath.Progress old=null;boolean off=false;
         if(!first&&active&&oldRoute!=null){
             old=oldRoute.projectionIndex.project(start);

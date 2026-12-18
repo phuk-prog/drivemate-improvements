@@ -34,14 +34,14 @@ final class OnlineRouteOnLocalRoads {
         return samples == 0 ? 0 : on / (double) samples;
     }
 
-    static boolean sameRoads(TomTomApi.Route online, TomTomApi.Route local) {
+    static boolean sameRoads(NavRoute online, NavRoute local) {
         return online != null && local != null
                 && shareOn(online.points, local.projectionIndex) >= SAME_ROUTE_SHARE
                 && shareOn(local.points, online.projectionIndex) >= SAME_ROUTE_SHARE;
     }
 
     /** Online traffic sections moved onto the local route's distances (by projecting their ends). */
-    static List<RouteIntelligence.TrafficSection> traffic(TomTomApi.Route online, TomTomApi.Route local) {
+    static List<RouteIntelligence.TrafficSection> traffic(NavRoute online, NavRoute local) {
         List<RouteIntelligence.TrafficSection> out = new ArrayList<>();
         if (online.trafficSections == null) return out;
         for (RouteIntelligence.TrafficSection t : online.trafficSections) {
@@ -55,10 +55,10 @@ final class OnlineRouteOnLocalRoads {
     }
 
     /** The route to use: the local roads with online timing and traffic, or the online route unchanged. */
-    static TomTomApi.Route choose(TomTomApi.Route online, TomTomApi.Route local) {
+    static NavRoute choose(NavRoute online, NavRoute local) {
         if (online == null) return local;
         if (!sameRoads(online, local)) return online;
-        TomTomApi.Route merged = new TomTomApi.Route(local.points, local.instructions, local.lengthMetres,
+        NavRoute merged = new NavRoute(local.points, local.instructions, local.lengthMetres,
                 online.timeSeconds, online.trafficDelaySeconds, local.laneSections, local.speedSections,
                 traffic(online, local), local.provider);
         merged.nativeScene = local.nativeScene;

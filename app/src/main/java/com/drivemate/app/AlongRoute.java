@@ -25,16 +25,16 @@ final class AlongRoute {
     }
 
     static final class Hit {
-        final TomTomApi.Destination place; final double aheadMetres, offRouteMetres;
-        Hit(TomTomApi.Destination p, double a, double o) { place = p; aheadMetres = a; offRouteMetres = o; }
+        final Destination place; final double aheadMetres, offRouteMetres;
+        Hit(Destination p, double a, double o) { place = p; aheadMetres = a; offRouteMetres = o; }
         /** Rough extra driving: there and back from the route at town speed. Labelled "about". */
         int detourMinutes() { return (int) Math.max(1, Math.round(2 * offRouteMetres / 500.0)); }
     }
 
-    static List<Hit> filter(List<GeoMath.Point> route, double alongMetres, List<TomTomApi.Destination> found) {
+    static List<Hit> filter(List<GeoMath.Point> route, double alongMetres, List<Destination> found) {
         List<Hit> hits = new ArrayList<>();
         if (route == null || route.size() < 2 || found == null) return hits;
-        for (TomTomApi.Destination d : found) {
+        for (Destination d : found) {
             if (d == null || d.point == null) continue;
             GeoMath.Progress p = GeoMath.project(route, d.point);
             if (p.offRouteMetres > MAX_OFF_ROUTE_METRES || p.alongMetres < alongMetres) continue;

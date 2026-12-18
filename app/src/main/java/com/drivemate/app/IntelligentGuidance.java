@@ -10,7 +10,7 @@ final class IntelligentGuidance {
     private IntelligentGuidance() {}
     private static String clean(String s) { return s == null ? "" : s.trim(); }
 
-    static boolean uTurn(TomTomApi.Instruction step) {
+    static boolean uTurn(RouteInstruction step) {
         String m = clean(step.maneuver);
         return "MAKE_UTURN".equals(m) || "TRY_MAKE_UTURN".equals(m);
     }
@@ -23,7 +23,7 @@ final class IntelligentGuidance {
     }
 
 
-    static String action(TomTomApi.Instruction step, String glyph, int exit) {
+    static String action(RouteInstruction step, String glyph, int exit) {
         if (uTurn(step)) return "Make a U-turn";
         String message = ownWords(step.message);
         String road = clean(step.street);
@@ -48,7 +48,7 @@ final class IntelligentGuidance {
         return message.isEmpty() ? "Follow highlighted route" : message;
     }
 
-    static String direction(TomTomApi.Instruction step, String glyph, int exit) {
+    static String direction(RouteInstruction step, String glyph, int exit) {
         if (uTurn(step)) return clean(step.street).isEmpty() ? "Make a U-turn" : "Make a U-turn at " + clean(step.street);
         if ("ROUNDABOUT_EXIT".equals(step.maneuver) && exit<=0) return clean(step.message).isEmpty()?"Exit the roundabout":clean(step.message);
         if (!"↻".equals(glyph)) {
@@ -67,12 +67,12 @@ final class IntelligentGuidance {
         return "At the roundabout, "+m.toLowerCase(Locale.UK);
     }
 
-    static String highwayExit(TomTomApi.Instruction step) {
+    static String highwayExit(RouteInstruction step) {
         String x=clean(step.highwayExit);
         return x.length()<=20 && x.matches("[0-9A-Za-z, -]+")?x:"";
     }
 
-    static String roadLine(String action, TomTomApi.Instruction step) {
+    static String roadLine(String action, RouteInstruction step) {
         String road=roadLine(action,step.street);
         String refs=roadLine(action,step.roadNumbers);
         if(refs.isEmpty())return road;
@@ -80,7 +80,7 @@ final class IntelligentGuidance {
         return refs+" · "+road;
     }
 
-    static String roundaboutAction(TomTomApi.Instruction step) {
+    static String roundaboutAction(RouteInstruction step) {
         switch(clean(step.maneuver)) {
             case "ROUNDABOUT_LEFT":return "Take exit on the left";
             case "ROUNDABOUT_RIGHT":return "Take exit on the right";
@@ -91,7 +91,7 @@ final class IntelligentGuidance {
     }
 
     // Explicit provider exit direction, not guessed from an ordinal.
-    static int roundaboutDirection(TomTomApi.Instruction step) {
+    static int roundaboutDirection(RouteInstruction step) {
         switch(clean(step.maneuver)) {
             case "ROUNDABOUT_LEFT":return -1;
             case "ROUNDABOUT_RIGHT":return 1;
@@ -142,7 +142,7 @@ final class IntelligentGuidance {
         return Double.isFinite(gap) && gap >= 0 && gap <= Math.max(90, Math.min(350, (Float.isFinite(speed)?Math.max(0,speed):0)*10));
     }
 
-    static String thenLine(TomTomApi.Instruction step, double gap, boolean metric) {
+    static String thenLine(RouteInstruction step, double gap, boolean metric) {
         String glyph = JunctionIntelligence.glyph(step,JunctionIntelligence.classify(step.maneuver,step.junctionType));
         int exit = "↻".equals(glyph) ? JunctionFraming.reportedExit(step.exitNumber) : 0;
         String action=action(step,glyph,exit);

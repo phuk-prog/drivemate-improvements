@@ -14,10 +14,10 @@ final class OnlineFirst {
 
     static boolean usable(String key) { return key != null && !key.trim().isEmpty() && key.length() <= 256; }
 
-    static List<TomTomApi.Destination> search(String key, String query, GeoMath.Point near, boolean online) {
+    static List<Destination> search(String key, String query, GeoMath.Point near, boolean online) {
         if (!online || !usable(key)) return null;
         try {
-            List<TomTomApi.Destination> found = TomTomApi.search(key, query, near);
+            List<Destination> found = TomTomApi.search(key, query, near);
             lastProblem = "";
             return found == null || found.isEmpty() ? null : found;
         } catch (Exception e) {
@@ -26,10 +26,10 @@ final class OnlineFirst {
         }
     }
 
-    static TomTomApi.Route route(String key, GeoMath.Point start, GeoMath.Point end, boolean online) {
+    static NavRoute route(String key, GeoMath.Point start, GeoMath.Point end, boolean online) {
         if (!online || !usable(key)) return null;
         try {
-            TomTomApi.Route r = TomTomApi.route(key, start, end);
+            NavRoute r = TomTomApi.route(key, start, end);
             lastProblem = "";
             return r;
         } catch (Exception e) {
@@ -39,10 +39,10 @@ final class OnlineFirst {
     }
 
     /** Live suggestions for a partly typed query; null on any failure. */
-    static List<TomTomApi.Destination> suggest(String key, String query, GeoMath.Point near) {
+    static List<Destination> suggest(String key, String query, GeoMath.Point near) {
         if (!usable(key)) return null;
         try {
-            List<TomTomApi.Destination> found = TomTomApi.search(key, query, near, true, 6);
+            List<Destination> found = TomTomApi.search(key, query, near, true, 6);
             return found == null || found.isEmpty() ? null : found;
         } catch (Exception e) {
             return null;

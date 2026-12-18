@@ -18,8 +18,8 @@ final class NavigationSessionRuntime {
     interface Screen {
         void engineResult(NavigationFixProcessor.Result result);
         void engineRouting(boolean calculating,String message);
-        void engineRoute(TomTomApi.Route route);
-        void engineOffer(TomTomApi.Route route, GeoMath.Point start, int savingSeconds, boolean faster);
+        void engineRoute(NavRoute route);
+        void engineOffer(NavRoute route, GeoMath.Point start, int savingSeconds, boolean faster);
     }
     private volatile Screen screen;
     private volatile boolean routingActive;
@@ -51,15 +51,15 @@ final class NavigationSessionRuntime {
         toScreen(owner,s->s.engineRouting(calculating,message));
     }
     void publishResult(DetachedNavigation owner,NavigationFixProcessor.Result result){toScreen(owner,s->s.engineResult(result));}
-    void publishRoute(DetachedNavigation owner,TomTomApi.Route route){toScreen(owner,s->s.engineRoute(route));}
-    void publishOffer(DetachedNavigation owner,TomTomApi.Route route,GeoMath.Point start,int saving,boolean faster){toScreen(owner,s->s.engineOffer(route,start,saving,faster));}
+    void publishRoute(DetachedNavigation owner,NavRoute route){toScreen(owner,s->s.engineRoute(route));}
+    void publishOffer(DetachedNavigation owner,NavRoute route,GeoMath.Point start,int saving,boolean faster){toScreen(owner,s->s.engineOffer(route,start,saving,faster));}
     static final class Engines {
         final NavigationPositionEngine position=new NavigationPositionEngine();
         NavigationPositionEngine.Prepared prepare(Location fix){return position.prepare(fix);}
     }
     private volatile Engines engines=new Engines();
-    private volatile TomTomApi.Route route;
-    private volatile TomTomApi.Destination destination;
+    private volatile NavRoute route;
+    private volatile Destination destination;
     private volatile boolean driving;
     final NavigationSpeechState speechState=new NavigationSpeechState();
     final SpeedChangeAwareness speedChanges=new SpeedChangeAwareness();
@@ -96,7 +96,7 @@ final class NavigationSessionRuntime {
         audio.say(text,priority,Math.max(.1f,Math.min(1f,p.getFloat("speech_volume",.85f))),p.getBoolean("voice_pauses_music",false));
     }
     boolean audioBusy(){NavigationAudioController a=audio;return a!=null&&a.busy();}
-    synchronized boolean replaceDetachedRoute(DetachedNavigation owner,TomTomApi.Route old,TomTomApi.Route replacement){
+    synchronized boolean replaceDetachedRoute(DetachedNavigation owner,NavRoute old,NavRoute replacement){
         if(!ownsDetached(owner)||route!=old)return false;route=replacement;return true;
     }
     synchronized void detachedArrived(DetachedNavigation owner){
@@ -131,10 +131,10 @@ final class NavigationSessionRuntime {
         // The engine keeps the trip (and anything it is saying) across the screen being rebuilt.
         Engines next=new Engines();engines=next;return next;
     }
-    void route(TomTomApi.Route route,TomTomApi.Destination destination){this.destination=destination;this.route=route;}
+    void route(NavRoute route,Destination destination){this.destination=destination;this.route=route;}
     synchronized void driving(boolean value){driving=value;if(value)arrived=false;}
     boolean driving(){return driving;}
-    TomTomApi.Route route(){return route;}
-    TomTomApi.Destination destination(){return destination;}
+    NavRoute route(){return route;}
+    Destination destination(){return destination;}
     synchronized void end(){routingActive=false;driving=false;route=null;destination=null;removeDetached();restartRouting();}
 }

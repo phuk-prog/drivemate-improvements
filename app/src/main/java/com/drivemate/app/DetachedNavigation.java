@@ -23,8 +23,8 @@ final class DetachedNavigation implements LocationHub.Sink {
     private final java.util.concurrent.atomic.AtomicBoolean drainScheduled=new java.util.concurrent.atomic.AtomicBoolean();
     private volatile boolean closed;
     private volatile Location last;
-    private TomTomApi.Route route;
-    private TomTomApi.Destination destination;
+    private NavRoute route;
+    private Destination destination;
     private boolean confirmed,lost,routing;
     private int movedRetries;
     /** Route offset of the straight-on lane advice last spoken (once per junction). */
@@ -79,7 +79,7 @@ final class DetachedNavigation implements LocationHub.Sink {
     }
     private void process(Location fix){
         // The screen may have installed a route (trip start, a route the driver chose): carry on with that one.
-        TomTomApi.Route shared=runtime.route();
+        NavRoute shared=runtime.route();
         if(shared!=null&&shared!=route&&runtime.destination()!=null){
             route=shared;destination=runtime.destination();processor=new NavigationFixProcessor(route,destination);
             confirmed=false;routing=false;routeRequest++;movedRetries=0;spokenStraightAt=Double.NaN;
@@ -152,7 +152,7 @@ final class DetachedNavigation implements LocationHub.Sink {
     /** "then turn left in 50 yards" when the next manoeuvre follows closely (same rule the screen used). */
     private String followingVoice(int next,float speed,boolean metric){
         if(next+1>=route.instructions.size())return "";
-        TomTomApi.Instruction step=route.instructions.get(next),after=route.instructions.get(next+1);
+        RouteInstruction step=route.instructions.get(next),after=route.instructions.get(next+1);
         double gap=Math.max(0,after.routeOffsetMetres-step.routeOffsetMetres);
         if(!IntelligentGuidance.closeFollowing(gap,speed)
                 || JunctionIntelligence.roundabout(JunctionIntelligence.classify(step.maneuver,step.junctionType))
@@ -175,7 +175,7 @@ final class DetachedNavigation implements LocationHub.Sink {
                 if(recovery)recoveryFailed(false);
             }
         },recovery?ReroutePolicy.RECOVERY_TIMEOUT_MS:90000);
-        TomTomApi.Route old=route;TomTomApi.Destination target=destination;
+        NavRoute old=route;Destination target=destination;
         double track=Double.isFinite(trackBearing)&&LocationTime.sampleMillis(fix)-trackBearingAt<=10000?trackBearing:Double.NaN;
         double bearing=ReroutePolicy.planningBearing(fix.hasBearing(),fix.getBearing(),fix.hasBearingAccuracy(),fix.hasBearingAccuracy()?fix.getBearingAccuracyDegrees():0f,
                 fix.hasSpeed()?fix.getSpeed():Float.NaN,track);
@@ -183,7 +183,7 @@ final class DetachedNavigation implements LocationHub.Sink {
         GeoMath.Point start=RerouteStart.ahead(new GeoMath.Point(fix.getLatitude(),fix.getLongitude()),bearing,fix.hasSpeed()?fix.getSpeed():0);
         if(!runtime.submitDetachedRoute(this,()->{
             try{
-                TomTomApi.Route candidate=SessionRouting.calculate(app,start,target.point,bearing);
+                NavRoute candidate=SessionRouting.calculate(app,start,target.point,bearing);
                 worker.post(()->{if(routeRequest==ticket)install(old,candidate,start,lostMatch,recovery);});
             }catch(Throwable error){
                 final boolean coverage=error instanceof DmTileEngine.CoverageException||String.valueOf(error.getMessage()).contains("regional coverage");
@@ -199,7 +199,7 @@ final class DetachedNavigation implements LocationHub.Sink {
             say(failures==1?"I can't find a route from here. Follow the road signs."
                     :"Still looking for a route. Follow the road signs.",VoiceQueue.STATUS);
     }
-    private void install(TomTomApi.Route old,TomTomApi.Route candidate,GeoMath.Point start,boolean lostMatch,boolean recovery){
+    private void install(NavRoute old,NavRoute candidate,GeoMath.Point start,boolean lostMatch,boolean recovery){
         routing=false;
         if(recovery)runtime.publishRouting(this,false,"Checking updated route");
         if(!valid()||route!=old||last==null||NavigationStartPolicy.previewOnly(candidate.provider))return;

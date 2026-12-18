@@ -54,7 +54,7 @@ public final class RouteDeadReckoner {
         final NativeMapScene scene;
         final List<double[]> spans;
         final double[] holds;
-        BridgeData(TomTomApi.Route route){
+        BridgeData(NavRoute route){
             scene=route.nativeScene;
             spans=scene==null?Collections.emptyList():TunnelSpans.fromShapes(route.points,scene.shapes,route.projectionIndex);
             holds=new double[route.instructions.size()];
@@ -81,7 +81,7 @@ public final class RouteDeadReckoner {
     }
 
     /** Reuse the route worker's immutable indexes without rebuilding them on installation. */
-    void setPreparedRoute(TomTomApi.Route route) {
+    void setPreparedRoute(NavRoute route) {
         path=route.points;renderGeometry=route.renderGeometry;totalMetres=renderGeometry.length;projection=route.projectionIndex;anchored=false;
         BridgeData data=route.prepareBridge();setTunnelSpans(data.spans);setHoldPoints(data.holds);
     }

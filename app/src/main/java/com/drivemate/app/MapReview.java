@@ -11,7 +11,7 @@ public final class MapReview {
     public void clear(){findings.clear();}
     public List<Finding> snapshot(){return new ArrayList<>(findings);}
     private static int mph(int k){return (int)Math.round(k/1.609344);}
-    public void observe(TomTomApi.Route map,TomTomApi.Route ref,double along){
+    public void observe(NavRoute map,NavRoute ref,double along){
         if(map==null||ref==null||!"DriveMate".equals(map.provider)||!"TomTom".equals(ref.provider)||System.currentTimeMillis()-ref.fetchedAtMs>480000||along<12||along+12>map.lengthMetres)return;
         RouteIntelligence.SpeedSection ms=RouteIntelligence.speedAt(map.speedSections,along,0,0,0);
         if(ms==null||along-12<ms.start+3||along+12>ms.end-3)return;

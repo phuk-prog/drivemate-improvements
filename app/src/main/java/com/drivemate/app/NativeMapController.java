@@ -159,7 +159,7 @@ final class NativeMapController implements DriveMap {
     public void setSharedRoute(NativeMapScene scene,List<GeoMath.Point> path,String provider){
         installRoute(scene,path,new RouteRenderGeometry(path));
     }
-    @Override public void setPreparedRoute(TomTomApi.Route calculated){
+    @Override public void setPreparedRoute(NavRoute calculated){
         installRoute(calculated.nativeScene,calculated.points,calculated.renderGeometry);
     }
     private void installRoute(NativeMapScene scene,List<GeoMath.Point> path,RouteRenderGeometry geometry){

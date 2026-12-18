@@ -13,12 +13,12 @@ final class TripSession {
     static final long MAX_AGE_MS = 10 * 60 * 1000L;
 
     static final class Saved {
-        final TomTomApi.Destination destination;
-        final TomTomApi.Route route;
+        final Destination destination;
+        final NavRoute route;
         final long savedAtMs;
         final NavigationSessionRuntime runtime;
-        Saved(TomTomApi.Destination destination, TomTomApi.Route route, long savedAtMs) {this(destination,route,savedAtMs,null);}
-        Saved(TomTomApi.Destination destination,TomTomApi.Route route,long savedAtMs,NavigationSessionRuntime runtime){
+        Saved(Destination destination, NavRoute route, long savedAtMs) {this(destination,route,savedAtMs,null);}
+        Saved(Destination destination,NavRoute route,long savedAtMs,NavigationSessionRuntime runtime){
             this.destination=destination;this.route=route;this.savedAtMs=savedAtMs;this.runtime=runtime;
         }
     }
@@ -27,10 +27,10 @@ final class TripSession {
 
     private TripSession() { }
 
-    static synchronized void keep(TomTomApi.Destination destination, TomTomApi.Route route, long nowMs) {
+    static synchronized void keep(Destination destination, NavRoute route, long nowMs) {
         keep(destination,route,nowMs,null);
     }
-    static synchronized void keep(TomTomApi.Destination destination,TomTomApi.Route route,long nowMs,NavigationSessionRuntime runtime){
+    static synchronized void keep(Destination destination,NavRoute route,long nowMs,NavigationSessionRuntime runtime){
         saved=destination==null||route==null?null:new Saved(destination,route,nowMs,runtime);
     }
 

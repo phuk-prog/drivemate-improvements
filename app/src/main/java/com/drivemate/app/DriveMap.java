@@ -65,7 +65,7 @@ interface DriveMap {
     void setLiveIncidents(List<LiveTrafficIncidents.Event> rows, long at);
     void setSharedRoute(NativeMapScene scene, List<GeoMath.Point> path);
     void setSharedRoute(NativeMapScene scene, List<GeoMath.Point> path, String provider);
-    default void setPreparedRoute(TomTomApi.Route route) {
+    default void setPreparedRoute(NavRoute route) {
         setSharedRoute(route.nativeScene,route.points,route.provider);
     }
     void setBrowseGeometry(NativeMapScene scene);

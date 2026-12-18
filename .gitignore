@@ -2,3 +2,9 @@ lab/navigation/__pycache__/ladder.*.pyc
 lab/navigation/__pycache__/diagnose.*.pyc
 lab/navigation/__pycache__/test_ladder.*.pyc
 lab/navigation/__pycache__/test_diagnose.*.pyc
+
+# Local build output and machine settings
+.gradle/
+build/
+app/build/
+local.properties

@@ -28,7 +28,7 @@ final class NativeManeuvers {
     }
     /** Distance either side of a junction used to measure the turn, so bends in a long edge do not skew it. */
     static final double TURN_WINDOW_METRES=25;
-    static List<TomTomApi.Instruction> steps(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,int[] choices)throws IOException{
+    static List<RouteInstruction> steps(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,int[] choices)throws IOException{
         return steps(p,ways,tags,choices,null);
     }
     /** {@link GeoMath#pointAtDistance} with the offsets already known, so a long route is not walked from its start. */
@@ -53,9 +53,9 @@ final class NativeManeuvers {
     /**
      * @param details per-node junction details from the engine (exit counts, forks), or null for plain wording.
      */
-    static List<TomTomApi.Instruction> steps(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,int[] choices,JunctionDetail[] details)throws IOException{
+    static List<RouteInstruction> steps(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,int[] choices,JunctionDetail[] details)throws IOException{
         validate(p,ways,tags);if(choices==null||choices.length!=p.size())throw new IOException("Missing junction choices");
-        double[] d=offsets(p);List<TomTomApi.Instruction> result=new ArrayList<>();
+        double[] d=offsets(p);List<RouteInstruction> result=new ArrayList<>();
         for(int i=1;i<p.size()-1;i++){
             JSONObject in=tags.get(ways.get(i-1)),out=tags.get(ways.get(i));
             boolean entering=!roundabout(in)&&roundabout(out),leaving=roundabout(in)&&!roundabout(out);
@@ -118,7 +118,7 @@ final class NativeManeuvers {
                 double measured=windowTurn(p,d,i,turn);shown=measured;
                 boolean sameRoadReversed=sameRoad(in,out);
                 // A continuation of the exit road is not an additional turn. Real choices still get guidance.
-                TomTomApi.Instruction previous=result.isEmpty()?null:result.get(result.size()-1);
+                RouteInstruction previous=result.isEmpty()?null:result.get(result.size()-1);
                 if(sameRoadReversed&&choices[i]<=1&&previous!=null&&"ROUNDABOUT_EXIT".equals(previous.maneuver)
                         &&d[i]-previous.routeOffsetMetres<=60&&Math.abs(measured)<TurnBands.REVERSE_FROM)continue;
                 TurnBands.Band band=(Math.abs(measured)>=TurnBands.BEAR_FROM&&(choices[i]>1||!road(in).equals(target)||Math.abs(measured)>=TurnBands.REVERSE_FROM))
@@ -139,9 +139,9 @@ final class NativeManeuvers {
             }
             if(!target.isEmpty())message+=" onto "+target;
             // The road number belongs to the road being joined, never to the roundabout itself.
-            result.add(new TomTomApi.Instruction(d[i],message,code,junction,exit,shown,target,"","",refWay==null?"":ref(refWay),"LEFT"));
+            result.add(new RouteInstruction(d[i],message,code,junction,exit,shown,target,"","",refWay==null?"":ref(refWay),"LEFT"));
         }
-        result.add(new TomTomApi.Instruction(d[d.length-1],"Arrive at your destination","DESTINATION","REGULAR",0,0,"",""));
+        result.add(new RouteInstruction(d[d.length-1],"Arrive at your destination","DESTINATION","REGULAR",0,0,"",""));
         return Collections.unmodifiableList(result);
     }
     /** A source-way split can preserve a road by name or by its mapped road number. */
@@ -226,7 +226,7 @@ final class NativeManeuvers {
         return false;
     }
     /** Lane sections from way lane tags, only where the tags are present and consistent. */
-    static List<RouteIntelligence.LaneSection> lanes(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,List<TomTomApi.Instruction> steps){
+    static List<RouteIntelligence.LaneSection> lanes(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,List<RouteInstruction> steps){
         return lanes(p,ways,tags,steps,null);
     }
     /**
@@ -249,12 +249,12 @@ final class NativeManeuvers {
         for(int k=0;k+1<s.xy.length;k+=2){double dx=s.xy[k]-x,dy=s.xy[k+1]-y,dd=dx*dx+dy*dy;if(dd<bestD){bestD=dd;best=k/2;}}
         return best;
     }
-    static List<RouteIntelligence.LaneSection> lanes(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,List<TomTomApi.Instruction> steps,Boolean[] forward){
+    static List<RouteIntelligence.LaneSection> lanes(List<GeoMath.Point> p,List<Long> ways,Map<Long,JSONObject> tags,List<RouteInstruction> steps,Boolean[] forward){
         List<RouteIntelligence.LaneSection> out=new ArrayList<>();
         double[] d=offsets(p);
         int n=steps.size();int[] nodes=new int[n];double[] turns=new double[n];
         for(int k=0;k<n;k++){
-            TomTomApi.Instruction step=steps.get(k);nodes[k]=node(d,step.routeOffsetMetres);turns[k]=step.turnAngleDegrees;
+            RouteInstruction step=steps.get(k);nodes[k]=node(d,step.routeOffsetMetres);turns[k]=step.turnAngleDegrees;
         }
         // A roundabout's lanes depend on the overall turn through it, from the entry to the exit.
         for(int k=0;k<n;k++){
@@ -264,7 +264,7 @@ final class NativeManeuvers {
                 turns[k]=overallTurn(p,d,nodes[k],nodes[k+1]);
         }
         for(int k=0;k<n;k++){
-            TomTomApi.Instruction step=steps.get(k);
+            RouteInstruction step=steps.get(k);
             if("DESTINATION".equals(step.maneuver))continue;
             // The way the route is on just before the junction.
             int node=nodes[k];
@@ -322,11 +322,11 @@ final class NativeManeuvers {
      * Side of the manoeuvre that follows step k closely (within {@link LaneTags#PREFER_WITHIN_METRES} of
      * leaving this junction, or of leaving the roundabout), or 0.
      */
-    static int nextSide(List<TomTomApi.Instruction> steps,double[] turns,int k){
+    static int nextSide(List<RouteInstruction> steps,double[] turns,int k){
         double from=steps.get(k).routeOffsetMetres;int j=k+1;
         if(j<steps.size()&&"ROUNDABOUT_EXIT".equals(steps.get(j).maneuver)){from=steps.get(j).routeOffsetMetres;j++;}
         if(j>=steps.size())return 0;
-        TomTomApi.Instruction next=steps.get(j);
+        RouteInstruction next=steps.get(j);
         if(next.routeOffsetMetres-from>LaneTags.PREFER_WITHIN_METRES)return 0;
         return LaneTags.side(next.maneuver,turns[j]);
     }

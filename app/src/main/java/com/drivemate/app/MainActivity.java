@@ -308,7 +308,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private TextView previewTime, previewArrive, previewSubtitle, previewHint;
     private Button previewStartButton, previewFastestButton, previewAltButton, previewSaveTile, previewParkTile;
     private boolean previewShowing;
-    private TomTomApi.Route previewFastest, previewAlt, previewAlt2;
+    private NavRoute previewFastest, previewAlt, previewAlt2;
     private Button previewAlt2Button;
     private boolean inTunnelNow;
     private int altGeneration;
@@ -350,7 +350,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private FrameLayout.LayoutParams speedBadgePos;
     private FrameLayout.LayoutParams gpsButtonPos;
     private AutoCompleteTextView destinationInput;
-    private final List<TomTomApi.Destination> suggestionMatches = new ArrayList<>();
+    private final List<Destination> suggestionMatches = new ArrayList<>();
     private Button voiceButton;
     private Button followButton;
     private TextView banner;
@@ -363,7 +363,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private TextView distanceText;
     private TextView etaText;
     private TextView tripTimingNote;
-    private TomTomApi.Route timingNoteRoute;
+    private NavRoute timingNoteRoute;
     private boolean timingNoteFresh;
     private SpeedClusterView speedCluster;
     /** Street-name pill under the car, as in Waze; empty name hides it. */
@@ -380,7 +380,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private volatile NavigationSessionRuntime.Engines navigationEngines=navigationRuntime.engines();
     private NavigationPositionEngine positionEngine=navigationEngines.position;
     private final MapReview mapReview = new MapReview();
-    private TomTomApi.Route comparisonRoute;
+    private NavRoute comparisonRoute;
     private boolean comparisonBusy;
     private int reviewGeneration;
     private long comparisonRequestedAt;
@@ -403,7 +403,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private double lastGuidanceSpeed;
     private LinearLayout rerouteSuggestionRow;
     private TextView rerouteSuggestionText;
-    private TomTomApi.Route pendingRoute;
+    private NavRoute pendingRoute;
     private long pendingRouteAtMs;
     private GeoMath.Point pendingRouteOrigin;
     private int pendingSavingSeconds;
@@ -485,7 +485,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Pre-fetch map tiles around Home and Work once per session, so the map is already there when needed. */
     private void warmSavedPlaces() {
         if (vectorMap == null || places == null) return;
-        TomTomApi.Destination h = places.home(), w = places.work();
+        Destination h = places.home(), w = places.work();
         if (h != null) vectorMap.warmArea(h.point);
         if (w != null) vectorMap.warmArea(w.point);
     }
@@ -671,7 +671,7 @@ public final class MainActivity extends Activity implements LocationListener {
         rotationSensorOn = false;rotationListener=null;
     }
     /** Hand the active route to the bridge: geometry, tunnel spans, manoeuvre hold points. */
-    private void configureRouteBridge(TomTomApi.Route r) {
+    private void configureRouteBridge(NavRoute r) {
         if (r == null || r.points.size() < 2) { routeBridge.setRoute(null); return; }
         routeBridge.setPreparedRoute(r);
     }
@@ -694,8 +694,8 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean routing;
     volatile boolean active;
     private String apiKey = "";
-    private TomTomApi.Destination destination;
-    private volatile TomTomApi.Route route;
+    private Destination destination;
+    private volatile NavRoute route;
     /** When the position stopped matching the route (elapsed ms), or 0. */
     /** The next reroute is because the position stopped matching the route (see planRoute). */
     private boolean rerouteForLostMatch;
@@ -808,7 +808,7 @@ public final class MainActivity extends Activity implements LocationListener {
         destination = kept.destination;
         resumingTrip = true;
         try {
-            TomTomApi.Route resumed=kept.runtime!=null?kept.runtime.route():kept.route;
+            NavRoute resumed=kept.runtime!=null?kept.runtime.route():kept.route;
             installCalculatedRoute(resumed==null?kept.route:resumed,true);
             startNavigation();
         } finally {
@@ -1547,7 +1547,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Category 4 (Q14): every step ahead with arrow, distance and road; tap a step to see where it is on the map. */
     /** Category 5 (Q15): reorder or remove the stops queued after the current destination. */
     private void showStopOrder() {
-        final List<TomTomApi.Destination> stops = tripStops.snapshot();
+        final List<Destination> stops = tripStops.snapshot();
         if (stops.isEmpty()) { setStatus("No extra stops yet"); return; }
         String[] names = new String[stops.size()];
         for (int i = 0; i < names.length; i++) names[i] = (i + 1) + ". " + stops.get(i).title;
@@ -1705,8 +1705,8 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private void refreshHomePanel() {
         if (places == null || recentList == null) return;
-        TomTomApi.Destination home = places.home();
-        TomTomApi.Destination work = places.work();
+        Destination home = places.home();
+        Destination work = places.work();
         homeTile.setContentDescription(home == null ? "Set Home" : "Navigate Home to " + home);
         workTile.setContentDescription(work == null ? "Set Work" : "Navigate Work to " + work);
         // Real drive time from TomTom when available, otherwise the place name.
@@ -1716,14 +1716,14 @@ public final class MainActivity extends Activity implements LocationListener {
                 : workEtaLabel != null ? workEtaLabel : work.title);
         maybeFetchQuickEtas();
         recentList.removeAllViews();
-        List<TomTomApi.Destination> recents = places.recent();
+        List<Destination> recents = places.recent();
         if (recents.isEmpty()) {
             TextView empty = text("No recent journeys yet. Find a destination to begin.",
                     12, TEXT_MUTED, false);
             empty.setPadding(dp(2), dp(18), dp(2), dp(8));
             recentList.addView(empty);
         } else {
-            for (TomTomApi.Destination item : recents) {
+            for (Destination item : recents) {
                 LinearLayout row = new LinearLayout(this);
                 row.setOrientation(LinearLayout.HORIZONTAL);
                 row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1773,8 +1773,8 @@ public final class MainActivity extends Activity implements LocationListener {
         if (!LocationTime.freshForRouting(currentLocation)) return;
         long now = SystemClock.elapsedRealtime();
         if (quickEtaFetchedAt != 0 && now - quickEtaFetchedAt < 5 * 60_000L) return;
-        TomTomApi.Destination home = places.home();
-        TomTomApi.Destination work = places.work();
+        Destination home = places.home();
+        Destination work = places.work();
         if (home == null && work == null) return;
         quickEtaFetchedAt = now;
         GeoMath.Point from = gpsPoint(currentLocation);
@@ -1792,7 +1792,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Drive time such as "14 min", or null if TomTom can't route right now. */
-    private static String quickEta(String key,String own,GeoMath.Point from,TomTomApi.Destination to){return null;}
+    private static String quickEta(String key,String own,GeoMath.Point from,Destination to){return null;}
 
     private int dp(float dp) {
         return Math.round(dp * getResources().getDisplayMetrics().density);
@@ -1855,10 +1855,10 @@ public final class MainActivity extends Activity implements LocationListener {
         final GeoMath.Point near = gpsPoint(currentLocation);
         setStatus("Finding " + plural + " near you…");
         network.execute(() -> {
-            List<TomTomApi.Destination> found;
+            List<Destination> found;
             try { found = providerSearch(query, near); } catch (Exception unavailable) { found = null; }
-            final List<TomTomApi.Destination> matches = new ArrayList<>();
-            if (found != null) for (TomTomApi.Destination d : found) if (d.point != null) matches.add(d);
+            final List<Destination> matches = new ArrayList<>();
+            if (found != null) for (Destination d : found) if (d.point != null) matches.add(d);
             matches.sort((x, y) -> Double.compare(GeoMath.distance(x.point, near), GeoMath.distance(y.point, near)));
             runOnUiThread(() -> {
                 if (isFinishing()) return;
@@ -2347,13 +2347,13 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** Writes the planned route into the drive trace once, off the main thread, so a shared trace can become a golden drive. */
     private void writeDriveTraceRoute() {
-        final TomTomApi.Route planned = route;
+        final NavRoute planned = route;
         if (planned == null || !DriveTrace.isActive()) return;
         final int turns = planned.instructions == null ? 0 : planned.instructions.size();
         final double[] along = new double[turns];
         final String[] titles = new String[turns], texts = new String[turns];
         for (int i = 0; i < turns; i++) {
-            TomTomApi.Instruction turn = planned.instructions.get(i);
+            RouteInstruction turn = planned.instructions.get(i);
             if (turn == null) continue;
             along[i] = turn.routeOffsetMetres;
             titles[i] = turn.maneuver;
@@ -2692,7 +2692,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (target.hasPoint()) {
             String title = target.label != null ? target.label : "Shared place";
             // keepPinWithoutFix: opened cold, GPS may not be fresh yet; the route is calculated as soon as it is.
-            selectDestination(new TomTomApi.Destination(title, "", new GeoMath.Point(target.lat, target.lon)), true);
+            selectDestination(new Destination(title, "", new GeoMath.Point(target.lat, target.lon)), true);
         } else {
             destinationInput.setText(target.query, true);   // shows matching places to pick from
             destinationInput.requestFocus();
@@ -2942,30 +2942,30 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private boolean comparisonPermitted(){return false;}
     private void configureIndependent(){showOfflineRouting();}
-    private List<TomTomApi.Destination> providerSearch(String query,GeoMath.Point near)throws Exception{
-        List<TomTomApi.Destination> found=NativeFirst.choose(()->localSearch(query,near),
+    private List<Destination> providerSearch(String query,GeoMath.Point near)throws Exception{
+        List<Destination> found=NativeFirst.choose(()->localSearch(query,near),
                 ()->OnlineFirst.search(onlineKey(),query,near,hasNetwork()));
         return found==null?new ArrayList<>():found;
     }
-    private List<TomTomApi.Destination> localSearch(String query,GeoMath.Point near)throws Exception{
+    private List<Destination> localSearch(String query,GeoMath.Point near)throws Exception{
         // Addresses use the address index first, avoiding a large tile-name scan for every keystroke.
         boolean addressLike=query.matches(".*[0-9].*");
-        List<TomTomApi.Destination> named=addressLike?new ArrayList<>():packSearch(query,near,new int[]{2,5,9});
-        List<TomTomApi.Destination> addresses;
+        List<Destination> named=addressLike?new ArrayList<>():packSearch(query,near,new int[]{2,5,9});
+        List<Destination> addresses;
         try{addresses=new NativeRegionalRouter(this).search(query,near);}catch(Exception e){addresses=new ArrayList<>();if(named.isEmpty())throw e;}
         // Anything with a digit is more likely an address or postcode, so that index goes first.
         if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Search cancelled");
         if (addressLike && addresses.isEmpty()) named=packSearch(query,near,new int[]{2,5,9});
-        List<TomTomApi.Destination> merged=new ArrayList<>(addressLike?addresses:named);
-        for(TomTomApi.Destination d:(addressLike?named:addresses)){
+        List<Destination> merged=new ArrayList<>(addressLike?addresses:named);
+        for(Destination d:(addressLike?named:addresses)){
             boolean duplicate=false;
-            for(TomTomApi.Destination m:merged)if(GeoMath.distance(m.point,d.point)<30){duplicate=true;break;}
+            for(Destination m:merged)if(GeoMath.distance(m.point,d.point)<30){duplicate=true;break;}
             if(!duplicate)merged.add(d);
         }
         return merged.size()>8?new ArrayList<>(merged.subList(0,8)):merged;
     }
     /** Offline name search (places, streets, towns, stops) over the installed map areas. */
-    private List<TomTomApi.Destination> packSearch(String query,GeoMath.Point near,int[] rings){
+    private List<Destination> packSearch(String query,GeoMath.Point near,int[] rings){
         MapPacks store=new MapPacks(this);
         List<java.io.File> files=store.installedFiles();
         if(near==null||files.isEmpty())return new ArrayList<>();
@@ -3197,15 +3197,15 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void searchAlongRoute(final String query, final String name) {
-        final TomTomApi.Route r = route;
+        final NavRoute r = route;
         final double along = Math.max(0, stabilizedAlong);
         final List<GeoMath.Point> spots = AlongRoute.samples(r.points, along);
         if (spots.isEmpty()) { showError("Too close to the end of the route to search along it."); return; }
         setStatus("Finding " + name.toLowerCase(java.util.Locale.ROOT) + " along your route…");
         network.execute(() -> {
-            List<TomTomApi.Destination> all = new ArrayList<>();
+            List<Destination> all = new ArrayList<>();
             for (GeoMath.Point p : spots) {
-                try { List<TomTomApi.Destination> f = providerSearch(query, p); if (f != null) all.addAll(f); } catch (Exception ignored) { }
+                try { List<Destination> f = providerSearch(query, p); if (f != null) all.addAll(f); } catch (Exception ignored) { }
             }
             final List<AlongRoute.Hit> hits = AlongRoute.filter(r.points, along, all);
             runOnUiThread(() -> {
@@ -3464,7 +3464,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private final List<TomTomApi.Destination> onlineSuggestions = new ArrayList<>();
+    private final List<Destination> onlineSuggestions = new ArrayList<>();
     private String onlineFor = "";
     private final Handler typeaheadHandler = new Handler(Looper.getMainLooper());
     private int typeaheadSeq;
@@ -3483,14 +3483,14 @@ public final class MainActivity extends Activity implements LocationListener {
         if (key.isEmpty() && !keyTipShown) { keyTipShown = true; setStatus("DriveMate searches offline. An optional TomTom fallback key can be added in Settings."); }
         final GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
         typeaheadHandler.postDelayed(() -> searchTask = suggestWorker.submit(() -> {
-            List<TomTomApi.Destination> result = null;
+            List<Destination> result = null;
             // Suggestions are a nicety: a failure here must never close the app.
             try {
                 result = NativeFirst.choose(()->localSearch(typed,near),
                         ()->online?OnlineFirst.suggest(key,typed,near):null);
             } catch (Throwable failure) { android.util.Log.w("DriveMate", "suggestions", failure); result = null; }
             if (result == null) return;
-            final List<TomTomApi.Destination> found = result;
+            final List<Destination> found = result;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || seq != typeaheadSeq || destinationInput == null) return;
                 if (!destinationInput.getText().toString().trim().toLowerCase(Locale.UK).equals(typed)) return;
@@ -3508,18 +3508,18 @@ public final class MainActivity extends Activity implements LocationListener {
         String text = destinationInput.getText().toString().trim().toLowerCase(Locale.UK);
         suggestionMatches.clear();
         List<String> labels = new ArrayList<>();
-        List<TomTomApi.Destination> candidates = new ArrayList<>();
+        List<Destination> candidates = new ArrayList<>();
         final int onlineCount = text.equals(onlineFor) ? onlineSuggestions.size() : 0;
         if (onlineCount > 0) candidates.addAll(onlineSuggestions);
         candidates.addAll(places.favorites());
         candidates.addAll(places.recent());
         int candidateIndex = -1;
-        for (TomTomApi.Destination candidate : candidates) {
+        for (Destination candidate : candidates) {
             candidateIndex++;
             if (!text.isEmpty() && candidateIndex >= onlineCount
                     && !candidate.toString().toLowerCase(Locale.UK).contains(text)) continue;
             boolean duplicate = false;
-            for (TomTomApi.Destination prior : suggestionMatches) {
+            for (Destination prior : suggestionMatches) {
                 if (GeoMath.distance(prior.point, candidate.point) < 3) {
                     duplicate = true;
                     break;
@@ -3535,7 +3535,7 @@ public final class MainActivity extends Activity implements LocationListener {
         destinationInput.setAdapter(adapter);
         destinationInput.setOnItemClickListener((parent, view, position, id) -> {
             Object selected = parent.getItemAtPosition(position);
-            for (TomTomApi.Destination place : new ArrayList<>(suggestionMatches)) {
+            for (Destination place : new ArrayList<>(suggestionMatches)) {
                 if (place.toString().equals(selected)) {
                     destinationInput.dismissDropDown();
                     selectDestination(place);
@@ -3546,7 +3546,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void openQuickDestination(boolean home) {
-        TomTomApi.Destination place = home ? places.home() : places.work();
+        Destination place = home ? places.home() : places.work();
         if (place == null) {
             configureQuickDestination(home);
         } else {
@@ -3580,7 +3580,7 @@ public final class MainActivity extends Activity implements LocationListener {
                     setStatus("Finding " + label + "…");
                     network.execute(() -> {
                         try {
-                            List<TomTomApi.Destination> options =
+                            List<Destination> options =
                                     providerSearch(query, near);
                             runOnUiThread(() -> {
                                 if (isFinishing()) return;
@@ -3595,7 +3595,7 @@ public final class MainActivity extends Activity implements LocationListener {
                                 new AlertDialog.Builder(this)
                                         .setTitle("Save " + label + " location")
                                         .setItems(labels, (d, index) -> {
-                                            TomTomApi.Destination chosen = options.get(index);
+                                            Destination chosen = options.get(index);
                                             // A new Home/Work needs a fresh drive time.
                                             quickEtaFetchedAt = 0;
                                             homeEtaLabel = null;
@@ -3823,7 +3823,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     @Override public void onLocationChanged(Location fix) {onLocationChangedPrepared(fix,null);}
     private void onLocationChangedPrepared(Location fix,NavigationPositionEngine.Prepared position) {
-        TomTomApi.Route owner=position==null?null:position.owner;
+        NavRoute owner=position==null?null:position.owner;
         GeoMath.Progress prepared=position==null?null:position.progress;
         if (fix == null || !LocationTime.freshForRouting(fix)) return;
         // Drop noisy, out-of-order, teleporting or network-only fixes before they
@@ -4184,7 +4184,7 @@ public final class MainActivity extends Activity implements LocationListener {
         final int searchId = ++requestGeneration;
         searchTask = suggestWorker.submit(() -> {
             try {
-                List<TomTomApi.Destination> found = providerSearch(query, near);
+                List<Destination> found = providerSearch(query, near);
                 runOnUiThread(() -> {
                     if (searchId != requestGeneration || isFinishing() || isDestroyed()) return;
                     searchPending=false;
@@ -4216,23 +4216,23 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** Select saved/recent destinations without making another search API call. */
     private void showSavedDestinations() {
-        List<TomTomApi.Destination> favorites = places.favorites();
-        List<TomTomApi.Destination> recents = places.recent();
+        List<Destination> favorites = places.favorites();
+        List<Destination> recents = places.recent();
         if (favorites.isEmpty() && recents.isEmpty()) {
             new AlertDialog.Builder(this).setTitle("Places")
                     .setMessage("No places saved yet. Search for a destination to build your list.")
                     .setPositiveButton("OK", null).show();
             return;
         }
-        List<TomTomApi.Destination> results = new ArrayList<>();
+        List<Destination> results = new ArrayList<>();
         List<String> descriptions = new ArrayList<>();
-        for (TomTomApi.Destination item : favorites) {
+        for (Destination item : favorites) {
             results.add(item);
             descriptions.add("★ " + item.toString());
         }
-        for (TomTomApi.Destination item : recents) {
+        for (Destination item : recents) {
             boolean alreadyShown = false;
-            for (TomTomApi.Destination saved : favorites) {
+            for (Destination saved : favorites) {
                 if (GeoMath.distance(item.point, saved.point) < 2) {
                     alreadyShown = true;
                     break;
@@ -4251,7 +4251,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     private void showRemoveFavorite() {
-        List<TomTomApi.Destination> favorites = places.favorites();
+        List<Destination> favorites = places.favorites();
         if (favorites.isEmpty()) {
             Toast.makeText(this, "No saved favourites to remove.", Toast.LENGTH_SHORT).show();
             return;
@@ -4279,7 +4279,7 @@ public final class MainActivity extends Activity implements LocationListener {
         Toast.makeText(this, "Saved to favourites", Toast.LENGTH_SHORT).show();
     }
 
-    private String previewDetails(TomTomApi.Route calculated) {
+    private String previewDetails(NavRoute calculated) {
         String via = RouteVia.via(calculated.instructions, calculated.lengthMetres);
         String detail = (via.isEmpty() ? "" : "Via " + via + " · ")
                 + NavigationUnits.displayDistance(calculated.lengthMetres, metricUnits)
@@ -4326,7 +4326,7 @@ public final class MainActivity extends Activity implements LocationListener {
         option.setPadding(dp(12), dp(6), dp(8), dp(6));
         option.setMinHeight(dp(56)); option.setMinimumHeight(dp(56));
         option.setOnClickListener(v -> {
-            TomTomApi.Route target = fastest ? previewFastest : (v == previewAlt2Button ? previewAlt2 : previewAlt);
+            NavRoute target = fastest ? previewFastest : (v == previewAlt2Button ? previewAlt2 : previewAlt);
             if (target == null || target == route || active) return;
             cancelCountdown();
             installCalculatedRoute(target, true);
@@ -4499,7 +4499,7 @@ public final class MainActivity extends Activity implements LocationListener {
         previewCard.setVisibility(View.GONE);
     }
 
-    private void updatePreviewCard(TomTomApi.Route calculated) {
+    private void updatePreviewCard(NavRoute calculated) {
         if (previewCard == null) return;
         boolean previewOnly = NavigationStartPolicy.previewOnly(calculated.provider);
         previewTime.setText(NavigationUnits.duration(calculated.timeSeconds));
@@ -4515,7 +4515,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** "8.2 mi · via A34 · live traffic +3 min" */
-    private String previewSubtitleText(TomTomApi.Route calculated) {
+    private String previewSubtitleText(NavRoute calculated) {
         String via = RouteVia.via(calculated.instructions, calculated.lengthMetres);
         String detail = NavigationUnits.displayDistance(calculated.lengthMetres, metricUnits)
                 + (via.isEmpty() ? "" : " · via " + via);
@@ -4543,7 +4543,7 @@ public final class MainActivity extends Activity implements LocationListener {
         } else previewAlt2Button.setVisibility(View.GONE);
     }
 
-    private String routeViaLabel(TomTomApi.Route r) {
+    private String routeViaLabel(NavRoute r) {
         String via = RouteVia.via(r.instructions, r.lengthMetres);
         return via.isEmpty() ? NavigationUnits.displayDistance(r.lengthMetres, metricUnits) : "via " + via;
     }
@@ -4562,16 +4562,16 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** A second route over different roads, from the router that already knows how to find one. Local routes only. */
-    private void requestAlternative(final TomTomApi.Route primary) {
+    private void requestAlternative(final NavRoute primary) {
         if (primary.geometryWays.isEmpty() || primary.points.isEmpty()
                 || destination == null || destination.point == null) return;
         final GeoMath.Point start = primary.points.get(0), end = destination.point;
         final int generation = ++altGeneration;
         network.execute(() -> {
-            TomTomApi.Route found = null;
+            NavRoute found = null;
             try { found = SessionRouting.alternative(getApplicationContext(), start, end, primary); }
             catch (Exception none) { /* no distinct, fast-enough second route: show one option only */ }
-            final TomTomApi.Route result = found;
+            final NavRoute result = found;
             runOnUiThread(() -> {
                 if (result == null || isFinishing() || generation != altGeneration
                         || active || !previewShowing || route != primary) return;
@@ -4583,13 +4583,13 @@ public final class MainActivity extends Activity implements LocationListener {
         });
     }
 
-    private void requestSecondAlternative(final TomTomApi.Route primary, final TomTomApi.Route first, final int generation) {
+    private void requestSecondAlternative(final NavRoute primary, final NavRoute first, final int generation) {
         final GeoMath.Point start = primary.points.get(0), end = destination.point;
         network.execute(() -> {
-            TomTomApi.Route found = null;
+            NavRoute found = null;
             try { found = SessionRouting.secondAlternative(getApplicationContext(), start, end, primary, first); }
             catch (Exception none) { /* two options are enough when no third distinct route exists */ }
-            final TomTomApi.Route result = found;
+            final NavRoute result = found;
             runOnUiThread(() -> {
                 if (result == null || isFinishing() || generation != altGeneration
                         || active || !previewShowing || previewAlt != first) return;
@@ -4599,7 +4599,7 @@ public final class MainActivity extends Activity implements LocationListener {
         });
     }
 
-    private void showPreview(TomTomApi.Route calculated) {
+    private void showPreview(NavRoute calculated) {
         active = false;
         applyHighDetailPolicy();
         if(!resumingTrip){navigationRuntime.driving(false);NavigationService.stop(this,navigationRuntime);}
@@ -4774,7 +4774,7 @@ public final class MainActivity extends Activity implements LocationListener {
         vectorMap.setNavigationDetail(active);
     }
 
-    private TomTomApi.Destination pinAwaitingFix;
+    private Destination pinAwaitingFix;
     private boolean canDropPin(){
         boolean moving=currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()>=.5f
                 &&LocationTime.freshForRouting(currentLocation);
@@ -4783,8 +4783,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private void showDroppedPin(GeoMath.Point point){
         if(!canDropPin()){showError("Park safely, end navigation and wait for searches, route calculation or downloads before choosing a pin.");return;}
         if(!PinDropPolicy.valid(point))return;
-        TomTomApi.Destination pin=new TomTomApi.Destination("Dropped pin",PinDropPolicy.coordinates(point),point);
-        TomTomApi.Destination previous=destination;DriveMap map=vectorMap;int generation=requestGeneration;
+        Destination pin=new Destination("Dropped pin",PinDropPolicy.coordinates(point),point);
+        Destination previous=destination;DriveMap map=vectorMap;int generation=requestGeneration;
         map.setDestination(point);map.setDestinationLabel("Dropped pin");map.setEntrance(null);
         Runnable restore=()->{if(vectorMap==map&&destination==previous&&requestGeneration==generation){map.setDestination(previous==null?null:previous.point);map.setDestinationLabel(previous==null?"":previous.title);map.setEntrance(previous==null?null:previous.mainEntrance);}};
         new AlertDialog.Builder(this).setTitle("Dropped pin")
@@ -4792,8 +4792,8 @@ public final class MainActivity extends Activity implements LocationListener {
             .setPositiveButton("Route here",(dialog,which)->{if(vectorMap!=map||destination!=previous||requestGeneration!=generation)return;restore.run();if(canDropPin())selectDestination(pin,true);})
             .setNegativeButton("Cancel",(dialog,which)->restore.run()).setOnCancelListener(dialog->restore.run()).show();
     }
-    private void selectDestination(TomTomApi.Destination selected){selectDestination(selected,false);}
-    private void selectDestination(TomTomApi.Destination selected,boolean keepPinWithoutFix) {
+    private void selectDestination(Destination selected){selectDestination(selected,false);}
+    private void selectDestination(Destination selected,boolean keepPinWithoutFix) {
         boolean fresh=currentLocation!=null&&LocationTime.freshForRouting(currentLocation);
         if(!fresh&&!keepPinWithoutFix){
             continuingStop=false;addingStop=false;
@@ -4828,7 +4828,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Only a provider-listed POI main entry point is marked as an entrance. */
-    private void displayEntranceMarker(TomTomApi.Destination selected) {
+    private void displayEntranceMarker(Destination selected) {
         GeoMath.Point entry=selected==null||selected.mainEntrance==null?null
                 :ArrivalEntrance.nearest(selected.point,java.util.Collections.singletonList(selected.mainEntrance));
         if(vectorMap!=null)vectorMap.setEntrance(entry);
@@ -4864,13 +4864,13 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Car parks within 1 km of the destination: online search when available, else offline names. Tap one to drive there. */
     private void findNearbyParking(){
         if(destination==null||destination.point==null){showError("Pick a destination first.");return;}
-        final TomTomApi.Destination target=destination;final GeoMath.Point near=target.point;
+        final Destination target=destination;final GeoMath.Point near=target.point;
         setStatus("Finding parking near "+target.title+"…");
         network.execute(()->{
-            List<TomTomApi.Destination> found;
+            List<Destination> found;
             try{found=providerSearch("car park",near);}catch(Exception unavailable){found=null;}
-            final List<TomTomApi.Destination> parks=new ArrayList<>();
-            if(found!=null)for(TomTomApi.Destination d:found)if(d.point!=null&&GeoMath.distance(d.point,near)<=1000)parks.add(d);
+            final List<Destination> parks=new ArrayList<>();
+            if(found!=null)for(Destination d:found)if(d.point!=null&&GeoMath.distance(d.point,near)<=1000)parks.add(d);
             parks.sort((x,y)->Double.compare(GeoMath.distance(x.point,near),GeoMath.distance(y.point,near)));
             final GeoMath.Point usedBefore=ParkingMemory.recall(settingsRepository.preferences(),near);
             if(usedBefore!=null)for(int i=0;i<parks.size();i++)if(GeoMath.distance(parks.get(i).point,usedBefore)<40){parks.add(0,parks.remove(i));break;}
@@ -5074,10 +5074,10 @@ public final class MainActivity extends Activity implements LocationListener {
         final Context routeContext=getApplicationContext();
         navigationRuntime.routeExecutor().execute(() -> {
             try {
-                final TomTomApi.Route calculated=SessionRouting.calculate(routeContext,start,end,startBearing,firstRoute,message->runOnUiThread(()->{
+                final NavRoute calculated=SessionRouting.calculate(routeContext,start,end,startBearing,firstRoute,message->runOnUiThread(()->{
                     if(plannedGeneration==requestGeneration&&!isFinishing())setStatus(message);
                 }));
-                final Location assessedFix=currentLocation;final TomTomApi.Route assessedRoute=route;final boolean assessedActive=active;final int assessedMode=rerouteMode;
+                final Location assessedFix=currentLocation;final NavRoute assessedRoute=route;final boolean assessedActive=active;final int assessedMode=rerouteMode;
                 final long assessedAt=System.currentTimeMillis();
                 final SessionRouting.Decision preparedDecision=SessionRouting.assess(firstRoute,assessedActive,assessedRoute,calculated,start,assessedFix,lostRoute,assessedMode,assessedAt);
                 android.util.Log.i("DriveMateRoute", (firstRoute ? "route " : "reroute ") + (SystemClock.elapsedRealtime() - startedAt) + " ms, "
@@ -5114,8 +5114,8 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Final UI ownership/freshness gate. Reassessment always stays on the routing worker. */
-    private void finishRouteDecision(int generation,boolean first,TomTomApi.Route candidate,GeoMath.Point start,boolean lost,
-            Location assessedFix,TomTomApi.Route assessedRoute,boolean assessedActive,int assessedMode,long assessedAt,SessionRouting.Decision decision,int retries){
+    private void finishRouteDecision(int generation,boolean first,NavRoute candidate,GeoMath.Point start,boolean lost,
+            Location assessedFix,NavRoute assessedRoute,boolean assessedActive,int assessedMode,long assessedAt,SessionRouting.Decision decision,int retries){
         if(generation!=requestGeneration||isFinishing()||isDestroyed())return;
         long now=System.currentTimeMillis();
         Location fix=currentLocation;
@@ -5131,7 +5131,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 if(!first&&active&&movedRetries<2){movedRetries++;setStatus("Recalculating…");planRoute(false);return;}
                 setStatus("GPS changed during route update · current route retained");return;
             }
-            final TomTomApi.Route previous=route;final boolean driving=active;final int mode=rerouteMode;
+            final NavRoute previous=route;final boolean driving=active;final int mode=rerouteMode;
             try{navigationRuntime.routeExecutor().execute(()->{
                 try{
                     long at=System.currentTimeMillis();
@@ -5173,7 +5173,7 @@ public final class MainActivity extends Activity implements LocationListener {
             planRoute(false);
             return;
         }
-        TomTomApi.Route chosen = pendingRoute;
+        NavRoute chosen = pendingRoute;
         clearPendingRoute();
         installCalculatedRoute(chosen, false);
         setStatus("Chosen faster or updated route ready");
@@ -5188,7 +5188,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(indexedPath!=points){indexedPath=points;guidanceIndex=new RouteMotionIndex(points);}
         return guidanceIndex.pointAt(along);
     }
-    private void showPendingRoute(TomTomApi.Route candidate, GeoMath.Point origin,
+    private void showPendingRoute(NavRoute candidate, GeoMath.Point origin,
                                   int savingSeconds) {
         pendingRoute = candidate;
         pendingRouteOrigin = origin;
@@ -5213,11 +5213,11 @@ public final class MainActivity extends Activity implements LocationListener {
         if (rerouteSuggestionRow != null) rerouteSuggestionRow.setVisibility(View.GONE);
     }
 
-    private void installCalculatedRoute(TomTomApi.Route calculated, boolean firstRoute) {
+    private void installCalculatedRoute(NavRoute calculated, boolean firstRoute) {
         installCalculatedRoute(calculated, firstRoute, false);
     }
     /** @param fromEngine the trip engine already installed it (and reset its own state): only show it here */
-    private void installCalculatedRoute(TomTomApi.Route calculated, boolean firstRoute, boolean fromEngine) {
+    private void installCalculatedRoute(NavRoute calculated, boolean firstRoute, boolean fromEngine) {
         clearPendingRoute();
         rerouteFailures = 0;
         movedRetries = 0;
@@ -5259,7 +5259,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void showRoute(TomTomApi.Route calculated, boolean preview) {
+    private void showRoute(NavRoute calculated, boolean preview) {
         clearJunctionHighlight();
         if (vectorMap != null) {
             vectorMap.setBuildingContext("DriveMate".equals(calculated.provider)?ownEndpoint():"",calculated.geometrySourceSha);
@@ -5378,12 +5378,12 @@ public final class MainActivity extends Activity implements LocationListener {
             if(calculating)suspendPositionGuidance("RECALCULATING",message);
             else if(!engineNoRoute.isEmpty())suspendPositionGuidance("NO ROUTE FROM HERE","Follow road signs · still looking for a route");
         }
-        @Override public void engineRoute(TomTomApi.Route calculated){
+        @Override public void engineRoute(NavRoute calculated){
             engineNoRoute="";
             if(isDestroyed()||!active||destination==null)return;
             installCalculatedRoute(calculated,false,true);
         }
-        @Override public void engineOffer(TomTomApi.Route candidate,GeoMath.Point start,int saving,boolean faster){
+        @Override public void engineOffer(NavRoute candidate,GeoMath.Point start,int saving,boolean faster){
             if(isDestroyed()||!active)return;
             showPendingRoute(candidate,start,faster?saving:0);
             setStatus(faster?"Faster route available · choose Switch or Keep":"Different route available · choose Switch or Keep");
@@ -5524,7 +5524,7 @@ public final class MainActivity extends Activity implements LocationListener {
             updateDrivingCamera(fix,projected,Math.max(along,projected.totalMetres));
             return;
         }
-        TomTomApi.Instruction step = route.instructions.get(next);
+        RouteInstruction step = route.instructions.get(next);
         double untilTurn = Math.max(0, step.routeOffsetMetres - along);
         updateRoadIntelligence(fix,along,projected.offRouteMetres,accuracy,untilTurn,roads);
         NavigationGuidanceEngine.Maneuver maneuver=result.maneuver;
@@ -5555,14 +5555,14 @@ public final class MainActivity extends Activity implements LocationListener {
         double primary=step.routeOffsetMetres>=along&&RoadTestDisplayPolicy.showManeuver(glyph,untilTurn,speedNow)?step.routeOffsetMetres:Double.NaN;
         double secondary=Double.NaN;
         if(Double.isFinite(primary)&&next+1<route.instructions.size()){
-            TomTomApi.Instruction after=route.instructions.get(next+1);
+            RouteInstruction after=route.instructions.get(next+1);
             double gap=after.routeOffsetMetres-primary;
             if(gap>=20&&IntelligentGuidance.closeFollowing(gap,speedNow)
                     &&RoadTestDisplayPolicy.showManeuver(JunctionIntelligence.glyph(after,JunctionIntelligence.classify(after.maneuver,after.junctionType)),after.routeOffsetMetres-along,speedNow))
                 secondary=after.routeOffsetMetres;
         }
         if(vectorMap!=null)vectorMap.setManeuverOffsets(primary,secondary);
-        TomTomApi.Instruction exitStep=next+1<route.instructions.size()?route.instructions.get(next+1):null;
+        RouteInstruction exitStep=next+1<route.instructions.size()?route.instructions.get(next+1):null;
         boolean roundaboutExitKnown=JunctionIntelligence.roundabout(junctionKind)&&exitStep!=null&&"ROUNDABOUT_EXIT".equals(exitStep.maneuver)
                 &&exitStep.routeOffsetMetres>step.routeOffsetMetres;
         cameraSpanMetres=roundaboutExitKnown?exitStep.routeOffsetMetres-step.routeOffsetMetres:0;
@@ -5633,7 +5633,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
         String followingVoice="";
         if (next + 1 < route.instructions.size()) {
-            TomTomApi.Instruction after = route.instructions.get(next+1);
+            RouteInstruction after = route.instructions.get(next+1);
             double gap=Math.max(0,after.routeOffsetMetres-step.routeOffsetMetres);
             String afterGlyph=JunctionIntelligence.glyph(after,JunctionIntelligence.classify(after.maneuver,after.junctionType));
             int afterExit="↻".equals(afterGlyph)?JunctionFraming.reportedExit(after.exitNumber):0;
@@ -5811,7 +5811,7 @@ public final class MainActivity extends Activity implements LocationListener {
         dismissUpcoming();
         StringBuilder list=new StringBuilder();
         for(int i=Math.max(0,lastGuidanceInstruction);i<route.instructions.size()&&i<lastGuidanceInstruction+8;i++){
-            TomTomApi.Instruction step=route.instructions.get(i);
+            RouteInstruction step=route.instructions.get(i);
             String glyph=GuidanceLogic.symbol(step.maneuver,step.junctionType,step.turnAngleDegrees);
             int exit="↻".equals(glyph)?JunctionFraming.reportedExit(step.exitNumber):0;
             if(list.length()>0)list.append("\n\n");
@@ -5854,7 +5854,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private void updateJunctionHighlight(int instructionIndex, boolean visible) {
         if(!visible||route==null||route.points.size()<2){clearJunctionHighlight();return;}
         if(highlightedJunctionIndex==instructionIndex)return;
-        TomTomApi.Instruction instruction=route.instructions.get(instructionIndex);
+        RouteInstruction instruction=route.instructions.get(instructionIndex);
         boolean roundabout="↻".equals(GuidanceLogic.symbol(instruction.maneuver,instruction.junctionType,instruction.turnAngleDegrees));
         junctionFramePoints=JunctionFraming.indexedContext(route.renderGeometry,instruction.routeOffsetMetres,roundabout);
         highlightedJunctionIndex=instructionIndex;
@@ -5882,9 +5882,9 @@ public final class MainActivity extends Activity implements LocationListener {
             if (title != null && !active) forgetUnfinishedTrip();
             return;
         }
-        final TomTomApi.Destination d;
+        final Destination d;
         try {
-            d = new TomTomApi.Destination(title, p.getString("unfinished_address", ""),
+            d = new Destination(title, p.getString("unfinished_address", ""),
                     new GeoMath.Point(Double.parseDouble(p.getString("unfinished_lat", "")), Double.parseDouble(p.getString("unfinished_lon", ""))));
         } catch (RuntimeException bad) { forgetUnfinishedTrip(); return; }
         unfinishedTripDialog=new AlertDialog.Builder(this).setTitle("Still driving to " + title + "?")
@@ -6007,7 +6007,7 @@ public final class MainActivity extends Activity implements LocationListener {
         setStatus("Search for the next stop · the current route stays as it is");
     }
 
-    private void addStopAfterCurrent(TomTomApi.Destination stop) {
+    private void addStopAfterCurrent(Destination stop) {
         destinationInput.setText(destination.title, false);
         destinationInput.dismissDropDown();
         switch (tripStops.add(destination, stop)) {
@@ -6019,12 +6019,12 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** After arriving at a stop: continue to the next one only when the driver says so. */
     private void offerNextStop() {
-        final TomTomApi.Destination next = tripStops.peek();
+        final Destination next = tripStops.peek();
         if (next == null) return;
         new AlertDialog.Builder(this).setTitle("Next stop")
                 .setMessage("Continue to " + next.title + "?" + (tripStops.size() > 1 ? "\n" + tripStops.size() + " stops remain." : ""))
                 .setPositiveButton("Continue", (d, w) -> {
-                    TomTomApi.Destination n = tripStops.pop();
+                    Destination n = tripStops.pop();
                     if (n != null) { continuingStop = true; selectDestination(n); }
                 })
                 .setNegativeButton("Finish trip", (d, w) -> tripStops.clear())

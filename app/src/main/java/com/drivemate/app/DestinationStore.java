@@ -16,19 +16,19 @@ public final class DestinationStore {
     private static final String PARKED_CAR = "parked_car_local";
     private final SharedPreferences preferences;
     private final java.util.Map<String,String> rawCache=new java.util.HashMap<>();
-    private final java.util.Map<String,List<TomTomApi.Destination>> decodedCache=new java.util.HashMap<>();
+    private final java.util.Map<String,List<Destination>> decodedCache=new java.util.HashMap<>();
 
     public DestinationStore(Context context) {
         preferences = context.getSharedPreferences("drivemate_places", Context.MODE_PRIVATE);
     }
 
-    public List<TomTomApi.Destination> favorites() { return load(FAVORITES); }
-    public List<TomTomApi.Destination> recent() { return load(RECENTS); }
+    public List<Destination> favorites() { return load(FAVORITES); }
+    public List<Destination> recent() { return load(RECENTS); }
 
-    public TomTomApi.Destination home() { return first(HOME); }
-    public TomTomApi.Destination work() { return first(WORK); }
-    public void setHome(TomTomApi.Destination place) { saveSingle(HOME, place); }
-    public void setWork(TomTomApi.Destination place) { saveSingle(WORK, place); }
+    public Destination home() { return first(HOME); }
+    public Destination work() { return first(WORK); }
+    public void setHome(Destination place) { saveSingle(HOME, place); }
+    public void setWork(Destination place) { saveSingle(WORK, place); }
     public void clearRecent() { preferences.edit().remove(RECENTS).apply(); }
 
     /** Explicit opt-in, only on this phone: never synced or sent to TomTom. */
@@ -60,55 +60,55 @@ public final class DestinationStore {
 
     public void clearParkedCar() { preferences.edit().remove(PARKED_CAR).apply(); }
 
-    private TomTomApi.Destination first(String key) {
-        List<TomTomApi.Destination> result = load(key);
+    private Destination first(String key) {
+        List<Destination> result = load(key);
         return result.isEmpty() ? null : result.get(0);
     }
 
-    private void saveSingle(String key, TomTomApi.Destination place) {
-        List<TomTomApi.Destination> items = new ArrayList<>();
+    private void saveSingle(String key, Destination place) {
+        List<Destination> items = new ArrayList<>();
         if (place != null) items.add(place);
         store(key, items);
     }
 
 
-    public boolean isFavorite(TomTomApi.Destination target) {
-        for (TomTomApi.Destination place : favorites()) if (same(place, target)) return true;
+    public boolean isFavorite(Destination target) {
+        for (Destination place : favorites()) if (same(place, target)) return true;
         return false;
     }
 
-    public void addFavorite(TomTomApi.Destination target) { prepend(FAVORITES, target, 15); }
-    public void addRecent(TomTomApi.Destination target) { prepend(RECENTS, target, 8); }
+    public void addFavorite(Destination target) { prepend(FAVORITES, target, 15); }
+    public void addRecent(Destination target) { prepend(RECENTS, target, 8); }
 
-    public void removeRecent(TomTomApi.Destination target) {
-        List<TomTomApi.Destination> places = recent();
+    public void removeRecent(Destination target) {
+        List<Destination> places = recent();
         places.removeIf(item -> same(item, target));
         store(RECENTS, places);
     }
 
-    public void removeFavorite(TomTomApi.Destination target) {
-        List<TomTomApi.Destination> places = favorites();
+    public void removeFavorite(Destination target) {
+        List<Destination> places = favorites();
         places.removeIf(item -> same(item, target));
         store(FAVORITES, places);
     }
 
-    private void prepend(String key, TomTomApi.Destination target, int limit) {
-        List<TomTomApi.Destination> places = load(key);
+    private void prepend(String key, Destination target, int limit) {
+        List<Destination> places = load(key);
         places.removeIf(item -> same(item, target));
         places.add(0, target);
         while (places.size() > limit) places.remove(places.size() - 1);
         store(key, places);
     }
 
-    private static boolean same(TomTomApi.Destination a, TomTomApi.Destination b) {
+    private static boolean same(Destination a, Destination b) {
         return Math.abs(a.point.lat - b.point.lat) < 0.00001
                 && Math.abs(a.point.lon - b.point.lon) < 0.00001;
     }
 
-    private synchronized List<TomTomApi.Destination> load(String key) {
+    private synchronized List<Destination> load(String key) {
         String raw=preferences.getString(key,"[]");
         if(raw.equals(rawCache.get(key))&&decodedCache.containsKey(key))return new ArrayList<>(decodedCache.get(key));
-        List<TomTomApi.Destination> places = new ArrayList<>();
+        List<Destination> places = new ArrayList<>();
         try {
             JSONArray data = new JSONArray(raw);
             for (int i = 0; i < data.length(); i++) {
@@ -117,7 +117,7 @@ public final class DestinationStore {
                 double lon = place.getDouble("lon");
                 if (!Double.isFinite(lat) || !Double.isFinite(lon)
                         || Math.abs(lat) > 90 || Math.abs(lon) > 180) continue;
-                places.add(new TomTomApi.Destination(
+                places.add(new Destination(
                         place.optString("title"), place.optString("address"),
                         new GeoMath.Point(lat, lon),
                         place.has("entryLat") && place.has("entryLon")
@@ -131,9 +131,9 @@ public final class DestinationStore {
         return places;
     }
 
-    private synchronized void store(String key, List<TomTomApi.Destination> places) {
+    private synchronized void store(String key, List<Destination> places) {
         JSONArray data = new JSONArray();
-        for (TomTomApi.Destination place : places) {
+        for (Destination place : places) {
             try {
                 JSONObject object = new JSONObject();
                 object.put("title", place.title);

@@ -157,23 +157,23 @@ public final class LocalRoutingPack {
         if(db.length()!=d.getLong("database_bytes"))throw new IOException("Local graph damaged");
         return new LocalRoutingPilot(db,d.getString("database_sha256"));
     }
-    public List<TomTomApi.Destination> search(String query)throws Exception{
+    public List<Destination> search(String query)throws Exception{
         if(!installed())throw new IOException("Download the UK routing graph first");
         String q=query.trim();if(q.length()<2||q.length()>100)return Collections.emptyList();
         JSONObject d=parseManifest(small(manifest));validateInstalled(d);
-        List<TomTomApi.Destination> out=new ArrayList<>();
+        List<Destination> out=new ArrayList<>();
         try(SQLiteDatabase sql=SQLiteDatabase.openDatabase(db.getPath(),null,SQLiteDatabase.OPEN_READONLY|SQLiteDatabase.NO_LOCALIZED_COLLATORS);
             Cursor c=sql.rawQuery("SELECT name,lat,lon,kind FROM places WHERE name LIKE ? ESCAPE '\\' COLLATE NOCASE ORDER BY CASE WHEN name=? COLLATE NOCASE THEN 0 ELSE 1 END,name LIMIT 12",new String[]{q.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%",q})){
-            while(c.moveToNext())out.add(new TomTomApi.Destination(c.getString(0),c.getString(3),new GeoMath.Point(c.getDouble(1),c.getDouble(2))));
+            while(c.moveToNext())out.add(new Destination(c.getString(0),c.getString(3),new GeoMath.Point(c.getDouble(1),c.getDouble(2))));
         }return out;
     }
-    public TomTomApi.Route preview(GeoMath.Point start,GeoMath.Point end)throws Exception{
+    public NavRoute preview(GeoMath.Point start,GeoMath.Point end)throws Exception{
         try(LocalRoutingPilot engine=openGraph()){
             LocalRoutingPilot.Result r=engine.route(start,end);
             // Geometry-only candidate: do not invent lane advice, limits or turn instructions.
-            List<TomTomApi.Instruction> steps=new ArrayList<>();
-            steps.add(new TomTomApi.Instruction(r.metres,"End of experimental road preview; destination access not verified","DESTINATION","",0,0,"",""));
-            return new TomTomApi.Route(r.points,steps,r.metres,(int)Math.ceil(r.seconds),0,new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),"DriveMate local preview");
+            List<RouteInstruction> steps=new ArrayList<>();
+            steps.add(new RouteInstruction(r.metres,"End of experimental road preview; destination access not verified","DESTINATION","",0,0,"",""));
+            return new NavRoute(r.points,steps,r.metres,(int)Math.ceil(r.seconds),0,new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),"DriveMate local preview");
         }
     }
 }

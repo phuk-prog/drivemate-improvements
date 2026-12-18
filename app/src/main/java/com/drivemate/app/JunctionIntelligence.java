@@ -38,7 +38,7 @@ final class JunctionIntelligence {
  static boolean roundabout(Kind k){return k==Kind.ROUNDABOUT||k==Kind.MINI_ROUNDABOUT||k==Kind.DOUBLE_ROUNDABOUT||k==Kind.SPIRAL_ROUNDABOUT;}
  static boolean complex(Kind k){return k!=Kind.UNKNOWN&&k!=Kind.STRAIGHT&&k!=Kind.ARRIVE&&k!=Kind.TURN;}
  static boolean highway(Kind k){return k==Kind.MOTORWAY_EXIT||k==Kind.MERGE||k==Kind.RAMP||k==Kind.LANE_DROP||k==Kind.INTERCHANGE;}
- static String glyph(TomTomApi.Instruction step,Kind k){
+ static String glyph(RouteInstruction step,Kind k){
  if(roundabout(k))return "↻";
  if(k==Kind.U_TURN)return token(step.maneuver).contains("RIGHT")?"⤻":"⤺";
  if(k==Kind.MERGE||k==Kind.RAMP||k==Kind.MOTORWAY_EXIT){String m=token(step.maneuver);if(m.endsWith("_LEFT"))return "↖";if(m.endsWith("_RIGHT"))return "↗";}

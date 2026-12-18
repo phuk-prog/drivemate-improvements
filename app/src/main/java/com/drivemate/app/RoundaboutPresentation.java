@@ -6,7 +6,7 @@ import java.util.List;
 /** One mapped entry-to-exit path for both roundabout cards, including short first exits. */
 final class RoundaboutPresentation {
     private RoundaboutPresentation() { }
-    static int entry(List<TomTomApi.Instruction> steps,int index) {
+    static int entry(List<RouteInstruction> steps,int index) {
         if(index<0||index>=steps.size())return -1;
         if("ROUNDABOUT_EXIT".equals(steps.get(index).maneuver)) {
             if(index==0)return -1;
@@ -16,7 +16,7 @@ final class RoundaboutPresentation {
                 &&!"ROUNDABOUT_EXIT".equals(steps.get(index).maneuver)
                 &&"ROUNDABOUT_EXIT".equals(steps.get(index+1).maneuver)?index:-1;
     }
-    static List<GeoMath.Point> path(TomTomApi.Route route,int index) {
+    static List<GeoMath.Point> path(NavRoute route,int index) {
         int entry=entry(route.instructions,index);
         if(entry<0)return Collections.emptyList();
         double at=route.instructionOffsets[entry],exit=route.instructionOffsets[entry+1];

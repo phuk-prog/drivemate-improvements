@@ -18,14 +18,14 @@ final class NavigationGuidanceEngine {
     private final MotionCheck motion=new MotionCheck();
 
     static final class Facts {
-        final TomTomApi.Route route;
-        final TomTomApi.Destination destination;
+        final NavRoute route;
+        final Destination destination;
         final NavigationMatch.State matched;
         final long fixAt;
         final double startDistance,destinationDistance,remaining,roadBearing;
         final float speed,accuracy;
         final boolean hasSpeed;
-        Facts(TomTomApi.Route route,TomTomApi.Destination destination,Location fix,NavigationMatch.State matched){
+        Facts(NavRoute route,Destination destination,Location fix,NavigationMatch.State matched){
             this.route=route;this.destination=destination;this.matched=matched;fixAt=LocationTime.sampleMillis(fix);
             GeoMath.Point current=new GeoMath.Point(fix.getLatitude(),fix.getLongitude());
             startDistance=GeoMath.distance(current,route.points.get(0));
@@ -38,19 +38,19 @@ final class NavigationGuidanceEngine {
             accuracy=fix.hasAccuracy()?fix.getAccuracy():100f;
         }
     }
-    static Facts facts(TomTomApi.Route route,TomTomApi.Destination destination,Location fix,NavigationMatch.State matched){return new Facts(route,destination,fix,matched);}
+    static Facts facts(NavRoute route,Destination destination,Location fix,NavigationMatch.State matched){return new Facts(route,destination,fix,matched);}
     /** View-independent instruction wording and junction geometry. One bounded route/index cache. */
     static final class Maneuver {
-        final TomTomApi.Route route;final int index;
+        final NavRoute route;final int index;
         final JunctionIntelligence.Kind kind;
         final String glyph,direction,action,road;
         final boolean roundabout;
         final int exit,roundaboutDirection;
         final float[] trace;
         final java.util.List<GeoMath.Point> path;
-        Maneuver(TomTomApi.Route route,int index){
+        Maneuver(NavRoute route,int index){
             this.route=route;this.index=index;
-            TomTomApi.Instruction step=route.instructions.get(index);
+            RouteInstruction step=route.instructions.get(index);
             kind=JunctionIntelligence.classify(step.maneuver,step.junctionType);
             glyph=JunctionIntelligence.glyph(step,kind);roundabout="↻".equals(glyph);
             exit=roundabout?JunctionFraming.reportedExit(step.exitNumber):0;
@@ -67,14 +67,14 @@ final class NavigationGuidanceEngine {
                     ?JunctionIntelligence.path(route.points,step.routeOffsetMetres,previous,following,kind):full));
         }
     }
-    Maneuver maneuver(TomTomApi.Route route,int index){
+    Maneuver maneuver(NavRoute route,int index){
         Maneuver cached=cachedManeuver;
         if(cached!=null&&cached.route==route&&cached.index==index)return cached;
         Maneuver next=new Maneuver(route,index);cachedManeuver=next;return next;
     }
     private static int displayInstruction(Facts f,int next){
         if(next<0)return next;
-        TomTomApi.Instruction departure=f.route.instructions.get(next);
+        RouteInstruction departure=f.route.instructions.get(next);
         double along=f.matched.progress.alongMetres;
         if(next==0&&next+1<f.route.instructions.size()
                 &&("DEPART".equalsIgnoreCase(departure.maneuver)||"DEPARTURE".equalsIgnoreCase(departure.maneuver))

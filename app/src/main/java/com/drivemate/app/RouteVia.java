@@ -41,11 +41,11 @@ final class RouteVia {
         return street == null ? "" : street.trim();
     }
 
-    static String via(List<TomTomApi.Instruction> steps, double lengthMetres) {
+    static String via(List<RouteInstruction> steps, double lengthMetres) {
         if (steps == null || steps.isEmpty()) return "";
         double[] offsets = new double[steps.size()]; String[] roads = new String[steps.size()];
         for (int i = 0; i < offsets.length; i++) {
-            TomTomApi.Instruction s = steps.get(i);
+            RouteInstruction s = steps.get(i);
             offsets[i] = s.routeOffsetMetres; roads[i] = road(s.roadNumbers, s.street);
         }
         return via(offsets, roads, lengthMetres);

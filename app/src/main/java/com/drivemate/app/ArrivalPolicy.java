@@ -32,10 +32,10 @@ public final class ArrivalPolicy {
     static boolean destinationStep(String maneuver){
         return maneuver!=null&&(maneuver.equals("DESTINATION")||maneuver.startsWith("ARRIVE"));
     }
-    static boolean turnsRemain(java.util.List<TomTomApi.Instruction> steps,int index,double along){
+    static boolean turnsRemain(java.util.List<RouteInstruction> steps,int index,double along){
         if(steps==null||!Double.isFinite(along))return true;
         for(int i=Math.max(0,index);i<steps.size();i++){
-            TomTomApi.Instruction step=steps.get(i);
+            RouteInstruction step=steps.get(i);
             if(step.routeOffsetMetres>along+8&&!destinationStep(step.maneuver))return true;
         }
         return false;

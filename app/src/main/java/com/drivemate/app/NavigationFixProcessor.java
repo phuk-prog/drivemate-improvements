@@ -6,15 +6,15 @@ import android.location.Location;
 final class NavigationFixProcessor {
     private final NavigationPositionEngine position=new NavigationPositionEngine();
     private final NavigationGuidanceEngine guidance=new NavigationGuidanceEngine();
-    private final TomTomApi.Route route;
-    private final TomTomApi.Destination destination;
+    private final NavRoute route;
+    private final Destination destination;
     private CurrentRoad currentRoad;
-    NavigationFixProcessor(TomTomApi.Route route,TomTomApi.Destination destination){
+    NavigationFixProcessor(NavRoute route,Destination destination){
         this.route=route;this.destination=destination;position.installRoute(route,destination);
         // A reroute was planned from the car while driving: no "join the route" stage, guidance carries on.
         if(route.fromReroute)guidance.confirmedSinceRouteInstall=true;
     }
-    boolean matches(TomTomApi.Route r,TomTomApi.Destination d){return route==r&&destination==d;}
+    boolean matches(NavRoute r,Destination d){return route==r&&destination==d;}
     synchronized void resetArrival(){guidance.resetArrival();}
     static final class Result {
         final Location fix;

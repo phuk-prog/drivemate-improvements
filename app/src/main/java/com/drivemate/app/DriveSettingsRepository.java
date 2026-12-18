@@ -24,7 +24,7 @@ final class DriveSettingsRepository {
                 .putFloat("last_map_lon",(float)(Math.round(lon*100.0)/100.0))
                 .putLong("last_map_at",now).apply();
     }
-    void rememberTrip(TomTomApi.Destination d,long now){
+    void rememberTrip(Destination d,long now){
         if(d==null||d.point==null)return;
         prefs.edit().putString("unfinished_title",d.title).putString("unfinished_address",d.address==null?"":d.address)
                 .putString("unfinished_lat",Double.toString(d.point.lat)).putString("unfinished_lon",Double.toString(d.point.lon))

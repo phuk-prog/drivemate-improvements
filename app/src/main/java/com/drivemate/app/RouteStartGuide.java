@@ -24,9 +24,9 @@ final class RouteStartGuide {
     }
 
     /** Name of the road the route starts on: the first instruction that names one, or "". */
-    static String startRoad(List<TomTomApi.Instruction> instructions) {
+    static String startRoad(List<RouteInstruction> instructions) {
         if (instructions == null) return "";
-        for (TomTomApi.Instruction i : instructions) {
+        for (RouteInstruction i : instructions) {
             if (i == null) continue;
             String s = i.street == null ? "" : i.street.trim();
             if (!s.isEmpty()) return s;

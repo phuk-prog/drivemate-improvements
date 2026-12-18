@@ -14,15 +14,15 @@ final class TripStops {
     /** A new stop closer than this to the current destination or an already queued stop is the same place. */
     static final double SAME_PLACE_METRES = 40;
 
-    private final List<TomTomApi.Destination> later = new ArrayList<>();
+    private final List<Destination> later = new ArrayList<>();
 
     enum Add { ADDED, DUPLICATE, FULL }
 
     /** Adds a stop after the current destination (or the last queued stop). */
-    Add add(TomTomApi.Destination current, TomTomApi.Destination stop) {
+    Add add(Destination current, Destination stop) {
         if (stop == null || stop.point == null) return Add.DUPLICATE;
         if (current != null && current.point != null && GeoMath.distance(current.point, stop.point) < SAME_PLACE_METRES) return Add.DUPLICATE;
-        for (TomTomApi.Destination d : later) if (GeoMath.distance(d.point, stop.point) < SAME_PLACE_METRES) return Add.DUPLICATE;
+        for (Destination d : later) if (GeoMath.distance(d.point, stop.point) < SAME_PLACE_METRES) return Add.DUPLICATE;
         if (later.size() >= MAX_LATER) return Add.FULL;
         later.add(stop);
         return Add.ADDED;
@@ -30,9 +30,9 @@ final class TripStops {
 
     boolean hasNext() { return !later.isEmpty(); }
     int size() { return later.size(); }
-    TomTomApi.Destination peek() { return later.isEmpty() ? null : later.get(0); }
+    Destination peek() { return later.isEmpty() ? null : later.get(0); }
     /** The next stop, removed from the queue; null when none. */
-    TomTomApi.Destination pop() { return later.isEmpty() ? null : later.remove(0); }
+    Destination pop() { return later.isEmpty() ? null : later.remove(0); }
     void clear() { later.clear(); }
     /** Category 5 (Q15): moves a queued stop earlier or later; false when the position is not valid. */
     boolean move(int from, int to) {
@@ -46,7 +46,7 @@ final class TripStops {
         later.remove(index);
         return true;
     }
-    List<TomTomApi.Destination> snapshot() { return new ArrayList<>(later); }
+    List<Destination> snapshot() { return new ArrayList<>(later); }
 
     /** "2 more stops after this: A, then B". Empty when none. */
     String summary() {

@@ -19,7 +19,7 @@ final class RoadGuidanceSnapshot {
     RoadGuidanceSnapshot(boolean confident,RouteIntelligence.LaneSection lanes,RouteIntelligence.SpeedSection limit,SpeedChangeAwareness.Change change,RouteRoadsideAwareness.Event roadside,MappedEnforcement.Zone zone,RouteIntelligence.TrafficSection traffic){
         this.confident=confident;this.lanes=lanes;lanePrompt=IntelligentGuidance.lanePhrase(lanes);this.limit=limit;this.change=change;this.roadside=roadside;this.zone=zone;this.traffic=traffic;
     }
-    static RoadGuidanceSnapshot calculate(TomTomApi.Route route,Location fix,double along,double off,float accuracy,double turn,boolean confirmed,boolean lost,long now){
+    static RoadGuidanceSnapshot calculate(NavRoute route,Location fix,double along,double off,float accuracy,double turn,boolean confirmed,boolean lost,long now){
         long age=now-route.fetchedAtMs;
         // Immutable, checksum-verified local map tags do not expire eight minutes after route planning.
         // The provider label alone is not source evidence, and live traffic still expires independently.
