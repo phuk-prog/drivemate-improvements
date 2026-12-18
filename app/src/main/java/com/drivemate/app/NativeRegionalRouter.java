@@ -14,7 +14,6 @@ final class NativeRegionalRouter {
     NativeRegionalRouter(Context context,RoutePreferences preferences){app=context.getApplicationContext();this.preferences=preferences;}
     /** Counters for the diagnostics report: searches, failures, snap distances, alternatives. */
     static final RoutingStats STATS=new RoutingStats();
-    NavRoute preview(GeoMath.Point from,GeoMath.Point to)throws Exception{return preview(from,to,Double.NaN);}
     NavRoute preview(GeoMath.Point from,GeoMath.Point to,double travelBearing,
                             boolean prepareArea,LocalRoutingPack.Progress progress)throws Exception{
         if(prepareArea&&CoreRouter.installed(app)==null)new NativeRegionPacks(app).prepareCoverage(from,to,progress);
@@ -78,9 +77,6 @@ final class NativeRegionalRouter {
         if(last instanceof RoutePreferences.UnavailableException)throw last;
         throw new IOException(preferences.any()?"No route satisfies the selected road avoidance within installed regional coverage.":"No connected route within verified installed regional coverage. No external fallback.",last);
     }
-    /** Explicit reroute preview, reconstructed using the same verified graph and destination.
-     * Never returns an old path as a successful replacement on missing coverage. */
-    NavRoute reroutePreview(GeoMath.Point from,GeoMath.Point destination)throws Exception{return preview(from,destination);}
     static NavRoute convert(DmUnifiedRegion region,DmTileEngine.Route path,GeoMath.Point from,GeoMath.Point to)throws Exception{
         if(path.points.size()>=2)STATS.recordSnap(GeoMath.distance(from,path.points.get(0)),GeoMath.distance(to,path.points.get(path.points.size()-1)));
         // The engine snaps to junctions up to 350 m away, so allow the route to start up to 250 m from
