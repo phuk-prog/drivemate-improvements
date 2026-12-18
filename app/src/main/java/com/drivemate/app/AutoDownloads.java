@@ -225,4 +225,20 @@ final class AutoDownloads {
         Listener l = listener;
         if (l != null) l.status(text);
     }
+
+    /**
+     * Regional routing packs, after the daily map catalog has been checked: newer builds of installed areas wait until
+     * the phone is not driving; an area with nothing on the phone for where it is gets fetched at once (with its
+     * neighbours, within NativeRegionPacks' limits and the Wi-Fi rule). Runs on the caller's thread.
+     * @return how many areas were installed or updated
+     */
+    static int refreshRegionalPacks(android.content.Context app, boolean driving,
+                                    java.util.function.Supplier<GeoMath.Point> where) {
+        NativeRegionPacks packs = new NativeRegionPacks(app);
+        int refreshed = driving ? 0 : packs.updateInstalled(message -> {});
+        // Where the phone is now, read after any update above (which can take a while).
+        GeoMath.Point here = where.get();
+        if (here != null) refreshed += packs.autoDownload(here, message -> {});
+        return refreshed;
+    }
 }

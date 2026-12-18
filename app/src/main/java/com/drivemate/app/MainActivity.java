@@ -5422,13 +5422,8 @@ public final class MainActivity extends Activity implements LocationListener {
         packWorker.execute(()->{
             MapCatalog.refresh(app,false);
             if(downloadingLocalPack)return;
-            NativeRegionPacks packs=new NativeRegionPacks(app);
-            // Newer builds of installed areas wait until you are not driving; a missing area is fetched at once.
-            int refreshed=active||route!=null||routing?0:packs.updateInstalled(message->{});
-            // Nothing is on the phone for where you are: fetch that area and its neighbours (Wi-Fi or mobile data, not roaming, at most 4 areas / 60 MB).
-            Location here=currentLocation;
-            if(here!=null)refreshed+=packs.autoDownload(gpsPoint(here),message->{});
-            final int updated=refreshed;
+            final int updated=AutoDownloads.refreshRegionalPacks(app,active||route!=null||routing,
+                    ()->{Location here=currentLocation;return here==null?null:gpsPoint(here);});
             if(updated>0)runOnUiThread(()->{if(!isFinishing())setStatus(updated==1?"Downloaded map area updated":"Downloaded map areas updated · "+updated);});
         });
     }
