@@ -78,15 +78,15 @@ public final class MainActivity extends Activity implements LocationListener {
     /** DriveMate driving palette: plum panels with a violet route on a cream map. Not Waze or TomTom colours. */
     static final int PLUM = Color.rgb(42, 14, 79);
 
-    private final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
+    final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
     private final ExecutorService roadContextWorker = DriveWorkers.serial("dm-road-context",DriveWorkers.NORMAL);
     /** Route calculations, on their own thread (replaced if one takes far too long). */
     static final long ROUTE_SLOW_MS = 15_000L, ROUTE_TIMEOUT_MS = 90_000L;
     /** Live search suggestions run apart from routing so typing is never queued behind a route calculation. */
-    private final ExecutorService suggestWorker = DriveWorkers.serial("dm-search",DriveWorkers.NORMAL);
-    private java.util.concurrent.Future<?> searchTask;
-    private String submittedSearch="";
-    private boolean searchPending;
+    final ExecutorService suggestWorker = DriveWorkers.serial("dm-search",DriveWorkers.NORMAL);
+    java.util.concurrent.Future<?> searchTask;
+    String submittedSearch="";
+    boolean searchPending;
     private boolean engineRerouting;
     /** Set while the trip engine cannot find a route from the position of the car (the old route is behind it). */
     private String engineNoRoute="";
@@ -280,6 +280,10 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean keyboardOpen;
     boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final SearchController searchScreen=new SearchController(this);
+    /** Kept for SettingsController, which calls these on the activity. */
+    void refreshSearchSuggestions(){searchScreen.refreshSearchSuggestions();}
+    void configureQuickDestination(boolean home){searchScreen.configureQuickDestination(home);}
     final SettingsController settingsScreen=new SettingsController(this);
     final HomePanelController homeScreen=new HomePanelController(this);
     final DrivingPanelController drivingPanel=new DrivingPanelController(this);
@@ -352,8 +356,8 @@ public final class MainActivity extends Activity implements LocationListener {
     Button workTile;
     FrameLayout.LayoutParams speedBadgePos;
     FrameLayout.LayoutParams gpsButtonPos;
-    private AutoCompleteTextView destinationInput;
-    private final List<Destination> suggestionMatches = new ArrayList<>();
+    AutoCompleteTextView destinationInput;
+    final List<Destination> suggestionMatches = new ArrayList<>();
     private Button voiceButton;
     Button followButton;
     private TextView banner;
@@ -433,7 +437,7 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean metricUnits;
     private String nextInstruction = "";
     int voiceMode = DrivingVoicePolicy.NORMAL;
-    private int cameraMode = DrivingDisplayPolicy.CAMERA_AUTO_3D;
+    int cameraMode = DrivingDisplayPolicy.CAMERA_AUTO_3D;
     private int themePreference = DrivingDisplayPolicy.DEFAULT_THEME;
     private boolean nightDisplay;
     private boolean themeApplied;
@@ -452,7 +456,7 @@ public final class MainActivity extends Activity implements LocationListener {
     float guidanceVolume = 0.85f;
     boolean closeZoom;
     private boolean highDetailOnline = true;
-    private double stabilizedAlong = -1;
+    double stabilizedAlong = -1;
     private long lastNetworkWarning;
     private boolean networkLost;
     private long lastRerouteAttempt;
@@ -543,7 +547,7 @@ public final class MainActivity extends Activity implements LocationListener {
     String homeEtaLabel;
     /** Whether the highlighted junction is a roundabout (its diagram stays visible). */
     String workEtaLabel;
-    private long quickEtaFetchedAt;
+    long quickEtaFetchedAt;
     /** Display-only estimate of the vehicle position during short GPS gaps. */
     private final DeadReckoner deadReckoner = new DeadReckoner();
     /** Route-following estimate for longer gaps (tunnels); display only. */
@@ -696,7 +700,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean followLocation = true;
     boolean routing;
     volatile boolean active;
-    private String apiKey = "";
+    String apiKey = "";
     private Destination destination;
     volatile NavRoute route;
     /** When the position stopped matching the route (elapsed ms), or 0. */
@@ -714,7 +718,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean foreground;
     private int smoothTick;
     private boolean mapGestureWasNotified;
-    private int requestGeneration;
+    int requestGeneration;
 
     @Override public void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -923,23 +927,23 @@ public final class MainActivity extends Activity implements LocationListener {
             if (actionId == EditorInfo.IME_ACTION_SEARCH ||
                     (event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER)) {
                 if (event == null || event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
-                    searchDestination();
+                    searchScreen.searchDestination();
                 return true;
             }
             return false;
         });
         search.addView(destinationInput, new LinearLayout.LayoutParams(0, dp(48), 1));
         destinationInput.setOnFocusChangeListener((v, focused) -> {
-            if (focused) refreshSearchSuggestions();
+            if (focused) searchScreen.refreshSearchSuggestions();
         });
         destinationInput.setOnClickListener(v -> {
-            refreshSearchSuggestions();
+            searchScreen.refreshSearchSuggestions();
             if (destinationInput.length() > 0) destinationInput.showDropDown();
         });
         destinationInput.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence value, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence value, int start, int before, int count) {
-                refreshSearchSuggestions();
+                searchScreen.refreshSearchSuggestions();
                 requestTypeahead(value.toString());
             }
             @Override public void afterTextChanged(Editable value) { }
@@ -1173,10 +1177,10 @@ public final class MainActivity extends Activity implements LocationListener {
         homeTile = homeScreen.quickTile(R.drawable.ic_quick_home, "Home", "Not set");
         workTile = homeScreen.quickTile(R.drawable.ic_quick_work, "Work", "Not set");
         Button savedPlaces = homeScreen.quickTile(R.drawable.ic_quick_star, "Saved", "Places");
-        homeTile.setOnClickListener(v -> openQuickDestination(true));
-        homeTile.setOnLongClickListener(v -> { configureQuickDestination(true); return true; });
-        workTile.setOnClickListener(v -> openQuickDestination(false));
-        workTile.setOnLongClickListener(v -> { configureQuickDestination(false); return true; });
+        homeTile.setOnClickListener(v -> searchScreen.openQuickDestination(true));
+        homeTile.setOnLongClickListener(v -> { searchScreen.configureQuickDestination(true); return true; });
+        workTile.setOnClickListener(v -> searchScreen.openQuickDestination(false));
+        workTile.setOnLongClickListener(v -> { searchScreen.configureQuickDestination(false); return true; });
         savedPlaces.setOnClickListener(v -> showSavedDestinations());
         tiles.addView(homeTile, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams workPos = new LinearLayout.LayoutParams(0, -2, 1);
@@ -1521,13 +1525,13 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** The closest few places of one kind around the driver's own GPS position; tap one to drive there. */
-    private void findNearbyCategory(String query, String plural) {
+    void findNearbyCategory(String query, String plural) {
         if (currentLocation == null) { showError("Waiting for your location before searching for " + plural + "."); return; }
         final GeoMath.Point near = gpsPoint(currentLocation);
         setStatus("Finding " + plural + " near you…");
         network.execute(() -> {
             List<Destination> found;
-            try { found = providerSearch(query, near); } catch (Exception unavailable) { found = null; }
+            try { found = searchScreen.providerSearch(query, near); } catch (Exception unavailable) { found = null; }
             final List<Destination> matches = new ArrayList<>();
             if (found != null) for (Destination d : found) if (d.point != null) matches.add(d);
             matches.sort((x, y) -> Double.compare(GeoMath.distance(x.point, near), GeoMath.distance(y.point, near)));
@@ -1571,7 +1575,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     /** Driving-screen touch size (target ui.button_dp): every button used while driving is at least this big. */
     static final int DRIVE_TARGET_DP = 76;
-    private void driveSize(View... views) {
+    void driveSize(View... views) {
         for (View v : views) {
             if (v == null) continue;
             v.setMinimumWidth(dp(DRIVE_TARGET_DP)); v.setMinimumHeight(dp(DRIVE_TARGET_DP));
@@ -1981,7 +1985,7 @@ public final class MainActivity extends Activity implements LocationListener {
 
     private String ownEndpoint(){return "";}
     private boolean localRouting(){return true;}
-    private boolean ownRouting(){return true;}
+    boolean ownRouting(){return true;}
     private boolean checkingMapFreshness;
     /** Age of the map the screen is drawing, from its stated source date; null when no date is known. */
     private String mapAgeLine(){
@@ -2204,39 +2208,6 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private boolean comparisonPermitted(){return false;}
     void configureIndependent(){showOfflineRouting();}
-    private List<Destination> providerSearch(String query,GeoMath.Point near)throws Exception{
-        List<Destination> found=NativeFirst.choose(()->localSearch(query,near),
-                ()->OnlineFirst.search(onlineKey(),query,near,hasNetwork()));
-        return found==null?new ArrayList<>():found;
-    }
-    private List<Destination> localSearch(String query,GeoMath.Point near)throws Exception{
-        // Addresses use the address index first, avoiding a large tile-name scan for every keystroke.
-        boolean addressLike=query.matches(".*[0-9].*");
-        List<Destination> named=addressLike?new ArrayList<>():packSearch(query,near,new int[]{2,5,9});
-        List<Destination> addresses;
-        try{addresses=new NativeRegionalRouter(this).search(query,near);}catch(Exception e){addresses=new ArrayList<>();if(named.isEmpty())throw e;}
-        // Anything with a digit is more likely an address or postcode, so that index goes first.
-        if (Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Search cancelled");
-        if (addressLike && addresses.isEmpty()) named=packSearch(query,near,new int[]{2,5,9});
-        List<Destination> merged=new ArrayList<>(addressLike?addresses:named);
-        for(Destination d:(addressLike?named:addresses)){
-            boolean duplicate=false;
-            for(Destination m:merged)if(GeoMath.distance(m.point,d.point)<30){duplicate=true;break;}
-            if(!duplicate)merged.add(d);
-        }
-        return merged.size()>8?new ArrayList<>(merged.subList(0,8)):merged;
-    }
-    /** Offline name search (places, streets, towns, stops) over the installed map areas. */
-    private List<Destination> packSearch(String query,GeoMath.Point near,int[] rings){
-        MapPacks store=new MapPacks(this);
-        List<java.io.File> files=store.installedFiles();
-        if(near==null||files.isEmpty())return new ArrayList<>();
-        PackTiles tiles=new PackTiles();
-        try{
-            for(java.io.File f:files)try{tiles.add(f);}catch(java.io.IOException ignored){}
-            return PackSearch.search(tiles,query,near,rings);
-        }finally{tiles.close();}
-    }
     /** The saved TomTom key, only when the owner has consented to online search and routing. */
     String onlineKey(){
         // A saved key is the owner's opt-in: "Disable" in the key dialog removes it.
@@ -2403,7 +2374,7 @@ public final class MainActivity extends Activity implements LocationListener {
             vectorMap.setRouteEvents(route.speedSections, trafficOnMap && route.trafficFresh(System.currentTimeMillis()) ? route.trafficSections : Collections.emptyList(), metricUnits, route.trafficFetchedAtMs);
     }
 
-    private void applyCameraMode(int which) {
+    void applyCameraMode(int which) {
         cameraMode = which;
         settingsRepository.preferences().edit().putInt("camera_mode", which).apply();
         lastCameraUpdate = 0;
@@ -2416,7 +2387,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void cycleTheme() {
+    void cycleTheme() {
         int[] order = DrivingDisplayPolicy.THEME_MENU;
         int at = 0;
         for (int i = 0; i < order.length; i++) if (order[i] == themePreference) at = i;
@@ -2425,7 +2396,7 @@ public final class MainActivity extends Activity implements LocationListener {
         applyTheme();
     }
 
-    private android.app.Dialog quickSheet;
+    android.app.Dialog quickSheet;
 
     /** Tap the arrival time in the preview: pick the time you must be there and see when to leave. */
     private void chooseArriveBy() {
@@ -2449,116 +2420,16 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     // ---- Search along the route (comparison 3.6) ----
-    private void showAlongRoute() {
+    void showAlongRoute() {
         if (route == null || !active) { showError("Start a route first, then search along it."); return; }
         final String[][] cats = {{"Fuel", "petrol station"}, {"Charging", "ev charging station"}, {"Parking", "car park"}, {"Food", "restaurant"}, {"Toilets", "toilets"}};
         String[] names = new String[cats.length];
         for (int i = 0; i < cats.length; i++) names[i] = cats[i][0] + " along my route";
         new AlertDialog.Builder(this).setTitle("Along your route")
-                .setItems(names, (d, which) -> searchAlongRoute(cats[which][1], cats[which][0])).show();
+                .setItems(names, (d, which) -> searchScreen.searchAlongRoute(cats[which][1], cats[which][0])).show();
     }
 
-    private void searchAlongRoute(final String query, final String name) {
-        final NavRoute r = route;
-        final double along = Math.max(0, stabilizedAlong);
-        final List<GeoMath.Point> spots = AlongRoute.samples(r.points, along);
-        if (spots.isEmpty()) { showError("Too close to the end of the route to search along it."); return; }
-        setStatus("Finding " + name.toLowerCase(java.util.Locale.ROOT) + " along your route…");
-        network.execute(() -> {
-            List<Destination> all = new ArrayList<>();
-            for (GeoMath.Point p : spots) {
-                try { List<Destination> f = providerSearch(query, p); if (f != null) all.addAll(f); } catch (Exception ignored) { }
-            }
-            final List<AlongRoute.Hit> hits = AlongRoute.filter(r.points, along, all);
-            runOnUiThread(() -> {
-                if (isFinishing()) return;
-                if (hits.isEmpty()) { showError("No " + name.toLowerCase(java.util.Locale.ROOT) + " found close to the rest of your route."); return; }
-                final int n = Math.min(8, hits.size());
-                String[] labels = new String[n];
-                for (int i = 0; i < n; i++) {
-                    AlongRoute.Hit h = hits.get(i);
-                    labels[i] = h.place.title + " · " + NavigationUnits.displayDistance(h.aheadMetres, metricUnits) + " ahead · about " + h.detourMinutes() + " min detour";
-                }
-                new AlertDialog.Builder(this).setTitle(name + " along your route")
-                        .setItems(labels, (d, which) -> selectDestination(hits.get(which).place))
-                        .setNegativeButton("Close", null).show();
-                setStatus("Ready to navigate");
-            });
-        });
-    }
-
-    void showQuickSheet() {
-        if (quickSheet != null && quickSheet.isShowing()) return;
-        final android.app.Dialog d = new android.app.Dialog(this);
-        quickSheet = d;
-        d.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        LinearLayout col = new LinearLayout(this);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(12), dp(12), dp(12), dp(12));
-        col.setBackground(rounded(Color.WHITE, 22));
-        final java.util.List<Runnable> refresh = new ArrayList<>();
-        final Runnable[] acts = new Runnable[]{
-                () -> applyCameraMode((cameraMode + 1) % 4),
-                this::cycleVoiceMode,
-                this::cycleTheme,
-                () -> toggleBuildings3d(false),
-                this::toggleTrafficOnMap,
-                this::toggleSpeedCircle};
-        final java.util.concurrent.Callable<String>[] labels = new java.util.concurrent.Callable[6];
-        labels[0] = () -> "Camera · " + cameraModeName();
-        labels[1] = () -> "Sound · " + new String[]{"Full", "Normal", "Alerts only", "Silent"}[voiceMode];
-        labels[2] = () -> "Theme · " + themeModeName();
-        labels[3] = () -> "3D buildings · " + (buildings3d ? "On" : "Off");
-        labels[4] = () -> "Traffic on map · " + (trafficOnMap ? "On" : "Off");
-        labels[5] = () -> "Speed circle · " + (showSpeedCircle ? "On" : "Off");
-        final String[] ids = {"camera", "sound", "theme", "buildings", "traffic", "speed"};
-        final Button[] rows = new Button[6];
-        for (int i = 0; i < 6; i++) {
-            final int k = i;
-            Button b = new Button(this);
-            b.setAllCaps(false); b.setTextSize(24); b.setTextColor(DARK); b.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-            b.setPadding(dp(16), 0, dp(16), 0);
-            b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(221, 235, 255)));
-            driveSize(b);
-            b.setContentDescription("Quick setting " + ids[i]);
-            b.setTag("quick_" + ids[i]);
-            rows[i] = b;
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-            lp.bottomMargin = dp(8);
-            col.addView(b, lp);
-            b.setOnClickListener(v -> {
-                acts[k].run();
-                for (int j = 0; j < 6; j++) try { rows[j].setText(labels[j].call()); } catch (Exception ignored) { }
-            });
-        }
-        for (int j = 0; j < 6; j++) try { rows[j].setText(labels[j].call()); } catch (Exception ignored) { }
-        Button along = new Button(this);
-        along.setAllCaps(false); along.setTextSize(24); along.setTextColor(DARK); along.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-        along.setPadding(dp(16), 0, dp(16), 0); along.setText("Find along my route");
-        along.setBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.rgb(221, 235, 255)));
-        driveSize(along); along.setTag("quick_along"); along.setContentDescription("Find fuel, charging, parking, food or toilets along the route");
-        along.setOnClickListener(v -> { d.dismiss(); showAlongRoute(); });
-        LinearLayout.LayoutParams alongPos = new LinearLayout.LayoutParams(-1, -2); alongPos.bottomMargin = dp(8);
-        col.addView(along, alongPos);
-        Button close = new Button(this);
-        close.setAllCaps(false); close.setTextSize(24); close.setText("Done"); close.setTextColor(Color.WHITE);
-        close.setBackgroundTintList(android.content.res.ColorStateList.valueOf(DARK));
-        close.setContentDescription("Close quick settings");
-        driveSize(close);
-        close.setOnClickListener(v -> d.dismiss());
-        col.addView(close, new LinearLayout.LayoutParams(-1, -2));
-        d.setContentView(col);
-        android.view.Window w = d.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            w.setGravity(Gravity.BOTTOM);
-            w.setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT);
-            w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        }
-        d.show();
-    }
-
-    private void cycleVoiceMode() {
+    void cycleVoiceMode() {
         setVoiceMode((voiceMode + 1) % 4);
     }
 
@@ -2726,10 +2597,10 @@ public final class MainActivity extends Activity implements LocationListener {
                 }).setNegativeButton("Cancel", null).show();
     }
 
-    private final List<Destination> onlineSuggestions = new ArrayList<>();
-    private String onlineFor = "";
-    private final Handler typeaheadHandler = new Handler(Looper.getMainLooper());
-    private int typeaheadSeq;
+    final List<Destination> onlineSuggestions = new ArrayList<>();
+    String onlineFor = "";
+    final Handler typeaheadHandler = new Handler(Looper.getMainLooper());
+    int typeaheadSeq;
     private boolean keyTipShown;
 
     /** Debounced local suggestions, with optional TomTom fallback only when no local result exists. */
@@ -2748,7 +2619,7 @@ public final class MainActivity extends Activity implements LocationListener {
             List<Destination> result = null;
             // Suggestions are a nicety: a failure here must never close the app.
             try {
-                result = NativeFirst.choose(()->localSearch(typed,near),
+                result = NativeFirst.choose(()->searchScreen.localSearch(typed,near),
                         ()->online?OnlineFirst.suggest(key,typed,near):null);
             } catch (Throwable failure) { android.util.Log.w("DriveMate", "suggestions", failure); result = null; }
             if (result == null) return;
@@ -2759,125 +2630,10 @@ public final class MainActivity extends Activity implements LocationListener {
                 onlineSuggestions.clear();
                 onlineSuggestions.addAll(found);
                 onlineFor = typed;
-                refreshSearchSuggestions();
+                searchScreen.refreshSearchSuggestions();
                 if (destinationInput.hasFocus()) destinationInput.showDropDown();
             });
         }), 280);
-    }
-
-    void refreshSearchSuggestions() {
-        if (destinationInput == null || places == null) return;
-        String text = destinationInput.getText().toString().trim().toLowerCase(Locale.UK);
-        suggestionMatches.clear();
-        List<String> labels = new ArrayList<>();
-        List<Destination> candidates = new ArrayList<>();
-        final int onlineCount = text.equals(onlineFor) ? onlineSuggestions.size() : 0;
-        if (onlineCount > 0) candidates.addAll(onlineSuggestions);
-        candidates.addAll(places.favorites());
-        candidates.addAll(places.recent());
-        int candidateIndex = -1;
-        for (Destination candidate : candidates) {
-            candidateIndex++;
-            if (!text.isEmpty() && candidateIndex >= onlineCount
-                    && !candidate.toString().toLowerCase(Locale.UK).contains(text)) continue;
-            boolean duplicate = false;
-            for (Destination prior : suggestionMatches) {
-                if (GeoMath.distance(prior.point, candidate.point) < 3) {
-                    duplicate = true;
-                    break;
-                }
-            }
-            if (duplicate) continue;
-            suggestionMatches.add(candidate);
-            labels.add(candidate.toString());
-            if (labels.size() >= 8) break;
-        }
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
-                android.R.layout.simple_dropdown_item_1line, labels);
-        destinationInput.setAdapter(adapter);
-        destinationInput.setOnItemClickListener((parent, view, position, id) -> {
-            Object selected = parent.getItemAtPosition(position);
-            for (Destination place : new ArrayList<>(suggestionMatches)) {
-                if (place.toString().equals(selected)) {
-                    destinationInput.dismissDropDown();
-                    selectDestination(place);
-                    return;
-                }
-            }
-        });
-    }
-
-    private void openQuickDestination(boolean home) {
-        Destination place = home ? places.home() : places.work();
-        if (place == null) {
-            configureQuickDestination(home);
-        } else {
-            selectDestination(place);
-        }
-    }
-
-    void configureQuickDestination(boolean home) {
-        String label = home ? "Home" : "Work";
-        EditText entry = new EditText(this);
-        entry.setSingleLine(true);
-        entry.setHint("Enter " + label + " address or postcode");
-        entry.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
-        FrameLayout container = new FrameLayout(this);
-        container.setPadding(dp(18), dp(6), dp(18), dp(4));
-        container.addView(entry, new FrameLayout.LayoutParams(-1, dp(55)));
-        new AlertDialog.Builder(this).setTitle("Set " + label)
-                .setMessage("Choose a destination to save as " + label + ".")
-                .setView(container)
-                .setPositiveButton("Search", (dialog, which) -> {
-                    String query = entry.getText().toString().trim();
-                    if (query.length() < 2) {
-                        showError("Enter a complete address or postcode.");
-                        return;
-                    }
-                    if (!ownRouting() && apiKey.isEmpty()) {
-                        showKeyDialog();
-                        return;
-                    }
-                    GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
-                    setStatus("Finding " + label + "…");
-                    network.execute(() -> {
-                        try {
-                            List<Destination> options =
-                                    providerSearch(query, near);
-                            runOnUiThread(() -> {
-                                if (isFinishing()) return;
-                                if (options.isEmpty()) {
-                                    showError("No matching addresses. Try a fuller address.");
-                                    return;
-                                }
-                                String[] labels = new String[options.size()];
-                                for (int i = 0; i < options.size(); i++) {
-                                    labels[i] = options.get(i).toString();
-                                }
-                                new AlertDialog.Builder(this)
-                                        .setTitle("Save " + label + " location")
-                                        .setItems(labels, (d, index) -> {
-                                            Destination chosen = options.get(index);
-                                            // A new Home/Work needs a fresh drive time.
-                                            quickEtaFetchedAt = 0;
-                                            homeEtaLabel = null;
-                                            workEtaLabel = null;
-                                            if (home) places.setHome(chosen);
-                                            else places.setWork(chosen);
-                                            homeScreen.refreshHomePanel();
-                                            Toast.makeText(this, label + " saved",
-                                                    Toast.LENGTH_SHORT).show();
-                                            selectDestination(chosen);
-                                        })
-                                        .setNegativeButton("Cancel", null).show();
-                            });
-                        } catch (Exception error) {
-                            runOnUiThread(() -> {
-                                if (!isFinishing()) showError(error.getMessage());
-                            });
-                        }
-                    });
-                }).setNegativeButton("Cancel", null).show();
     }
 
     private VoiceSearchController voiceSearchController;
@@ -2885,7 +2641,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(voiceSearchController==null)voiceSearchController=new VoiceSearchController(this,new VoiceSearchController.Host(){
             public boolean canSearch(){return !active&&!routing&&!isFinishing()&&!isDestroyed();}
             public void error(String message){showError(message);}
-            public void search(String query){destinationInput.setText(query);searchDestination();}
+            public void search(String query){destinationInput.setText(query);searchScreen.searchDestination();}
         });
         return voiceSearchController;
     }
@@ -3407,74 +3163,6 @@ public final class MainActivity extends Activity implements LocationListener {
         lastCameraUpdate = now;
         startSmoothLoop();
     }
-
-    private void searchDestination() {
-        pinAwaitingFix=null;
-        if (!ownRouting() && apiKey.isEmpty()) {
-            showKeyDialog();
-            return;
-        }
-        String query = UkSearch.normalize(destinationInput.getText().toString());
-        if (query.length() < 2) {
-            destinationInput.setError("Enter an address or postcode");
-            return;
-        }
-        String shortcut = SearchShortcuts.category(query);
-        if (!shortcut.isEmpty()) {
-            switch (shortcut) {
-                case "fuel": findNearbyCategory("petrol station", "fuel stations"); return;
-                case "parking": findNearbyCategory("car park", "car parks"); return;
-                case "charging": findNearbyCategory("EV charging", "charging points"); return;
-                case "repair": findNearbyCategory("car repair", "car repairs"); return;
-                default: break;
-            }
-        }
-        if (searchPending && query.equals(submittedSearch)) return;
-        typeaheadHandler.removeCallbacksAndMessages(null);
-        ++typeaheadSeq;
-        if (searchTask != null) searchTask.cancel(true);
-        searchPending=true;submittedSearch=query;
-        destinationInput.dismissDropDown();
-        destinationInput.clearFocus();
-        InputMethodManager keyboard = (InputMethodManager)
-                getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (keyboard != null) {
-            keyboard.hideSoftInputFromWindow(destinationInput.getWindowToken(), 0);
-        }
-        setStatus("Finding " + query + "…");
-        GeoMath.Point near = currentLocation == null ? null : gpsPoint(currentLocation);
-        final int searchId = ++requestGeneration;
-        searchTask = suggestWorker.submit(() -> {
-            try {
-                List<Destination> found = providerSearch(query, near);
-                runOnUiThread(() -> {
-                    if (searchId != requestGeneration || isFinishing() || isDestroyed()) return;
-                    searchPending=false;
-                    if (found == null || found.isEmpty()) {
-                        showError("No matching destinations. Try a fuller address."+(OnlineFirst.lastProblem.isEmpty()?"":" (Online search: "+OnlineFirst.lastProblem+")"));
-                        return;
-                    }
-                    String[] labels = new String[found.size()];
-                    for (int i = 0; i < found.size(); i++) labels[i] = found.get(i).toString();
-                    new AlertDialog.Builder(this)
-                            .setTitle("Choose destination")
-                            .setItems(labels, (d, which) -> selectDestination(found.get(which)))
-                            .setNegativeButton("Cancel", null)
-                            .show();
-                    setStatus("Select the matching destination.");
-                });
-            } catch (Throwable error) {
-                android.util.Log.w("DriveMate", "search", error);
-                runOnUiThread(() -> {
-                    if (searchId == requestGeneration && !isFinishing() && !isDestroyed()) {
-                        searchPending=false;
-                        showError("Search didn't work just now. Try again, or check the internet connection.");
-                    }
-                });
-            }
-        });
-    }
-
 
     /** Select saved/recent destinations without making another search API call. */
     private void showSavedDestinations() {
@@ -4036,7 +3724,7 @@ public final class MainActivity extends Activity implements LocationListener {
         vectorMap.setNavigationDetail(active);
     }
 
-    private Destination pinAwaitingFix;
+    Destination pinAwaitingFix;
     private boolean canDropPin(){
         boolean moving=currentLocation!=null&&currentLocation.hasSpeed()&&currentLocation.getSpeed()>=.5f
                 &&LocationTime.freshForRouting(currentLocation);
@@ -4130,7 +3818,7 @@ public final class MainActivity extends Activity implements LocationListener {
         setStatus("Finding parking near "+target.title+"…");
         network.execute(()->{
             List<Destination> found;
-            try{found=providerSearch("car park",near);}catch(Exception unavailable){found=null;}
+            try{found=searchScreen.providerSearch("car park",near);}catch(Exception unavailable){found=null;}
             final List<Destination> parks=new ArrayList<>();
             if(found!=null)for(Destination d:found)if(d.point!=null&&GeoMath.distance(d.point,near)<=1000)parks.add(d);
             parks.sort((x,y)->Double.compare(GeoMath.distance(x.point,near),GeoMath.distance(y.point,near)));
@@ -4266,7 +3954,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** Connectivity is only advisory; an existing map/route is preserved. */
-    private boolean hasNetwork() {
+    boolean hasNetwork() {
         ConnectivityManager cm = (ConnectivityManager)
                 getSystemService(Context.CONNECTIVITY_SERVICE);
         if (cm == null) return true;

@@ -137,7 +137,7 @@ final class HomePanelController {
                 remove.setOnClickListener(v -> {
                     a.places.removeRecent(item);
                     refreshHomePanel();
-                    a.refreshSearchSuggestions();
+                    a.searchScreen.refreshSearchSuggestions();
                 });
                 row.addView(remove, new LinearLayout.LayoutParams(a.dp(48), a.dp(48)));
                 row.setMinimumHeight(a.dp(48));

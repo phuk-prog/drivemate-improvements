@@ -242,7 +242,7 @@ final class DrivingPanelController {
         a.quickButtons.addView(music, gap);
         a.quickButtons.addView(a.quickMute, new LinearLayout.LayoutParams(a.dp(a.DRIVE_TARGET_DP), a.dp(a.DRIVE_TARGET_DP)));
         a.quickSettings = roundQuickButton("⚙", "Quick settings: camera, sound, theme, 3D buildings, traffic, speed circle");
-        a.quickSettings.setOnClickListener(v -> a.showQuickSheet());
+        a.quickSettings.setOnClickListener(v -> a.searchScreen.showQuickSheet());
         // On the left, under the compass, so it never sits over the recentre button on the right.
         FrameLayout.LayoutParams qsPos = new FrameLayout.LayoutParams(a.dp(a.DRIVE_TARGET_DP), a.dp(a.DRIVE_TARGET_DP), Gravity.TOP | Gravity.LEFT);
         qsPos.leftMargin = a.dp(12); qsPos.topMargin = a.dp(200);
