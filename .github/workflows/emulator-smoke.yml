@@ -49,14 +49,15 @@ jobs:
             adb shell am start -a android.intent.action.VIEW -d "geo:53.4860,-2.2360" -p com.drivemate.android.mapzoom
             sleep 60
             adb exec-out screencap -p > emu-out/03-route-preview.png
-            adb shell am dumpheap com.drivemate.android.mapzoom /data/local/tmp/app.hprof
+            adb logcat -d -b all > emu-out/logcat-before-heap.txt
+            adb shell am dumpheap com.drivemate.android.mapzoom /data/local/tmp/app.hprof || echo "App not running at heap dump" >> emu-out/notes.txt
             sleep 30
-            adb pull /data/local/tmp/app.hprof emu-out/app.hprof
+            adb pull /data/local/tmp/app.hprof emu-out/app.hprof || true
             python3 tools/hprof_histogram.py emu-out/app.hprof 40 > emu-out/histogram.txt 2>&1 || true
             rm -f emu-out/app.hprof
             sleep 120
             adb exec-out screencap -p > emu-out/04-driving.png
-            adb logcat -d > emu-out/logcat.txt
+            adb logcat -d -b all > emu-out/logcat.txt
             if adb shell pidof com.drivemate.android.mapzoom > emu-out/pid.txt; then echo "App is running"; else echo "App is not running"; exit 1; fi
             if grep -q "FATAL EXCEPTION" emu-out/logcat.txt; then echo "Crash found in logcat"; grep -A5 "FATAL EXCEPTION" emu-out/logcat.txt | head -40; exit 1; fi
       - name: Upload screenshots and logcat
