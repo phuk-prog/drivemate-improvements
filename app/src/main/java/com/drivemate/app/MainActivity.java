@@ -3700,7 +3700,7 @@ public final class MainActivity extends Activity implements LocationListener {
         final String key=incidentEnhancementKey;
         incidentWorker.execute(()->{
             List<LiveTrafficIncidents.Event> data;
-            try{data=TomTomApi.liveIncidents(key,p);}catch(Exception ignored){data=null;}
+            data=OnlineFirst.incidents(key,p);
             final List<LiveTrafficIncidents.Event> result=data;
             final long fetched=System.currentTimeMillis();
             runOnUiThread(()->{
