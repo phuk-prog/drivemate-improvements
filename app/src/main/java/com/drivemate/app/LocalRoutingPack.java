@@ -22,7 +22,7 @@ public final class LocalRoutingPack {
     private final File folder;
     public interface Progress {void update(String message);}
     public LocalRoutingPack(Context context){
-        app=context.getApplicationContext();folder=new File(app.getFilesDir(),"offline-routing/"+TAG);
+        app=context.getApplicationContext();folder=new File(app.getFilesDir(),OfflineData.FULL_UK_MAP+"/"+TAG);
 
     }
     public boolean unmetered(){

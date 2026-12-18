@@ -35,13 +35,13 @@ final class StorageSummary {
     static String describe(File filesDir, File cacheDir) {
         StringBuilder s = new StringBuilder();
         long total = 0;
-        File core = new File(filesDir, CoreRouter.FOLDER);
+        File core = OfflineData.routingCore(filesDir).folder();
         long coreFile = size(new File(core, CoreRouter.CORE)), ways = size(new File(core, CoreRouter.WAYS));
         long coreOther = size(core) - coreFile - ways;
         total += line(s, "UK route files (needed for routes)", coreFile);
         total += line(s, "UK road names for routes", ways);
         total += line(s, "Route files being downloaded", coreOther);
-        File packs = new File(filesDir, "map-packs");
+        File packs = OfflineData.mapAreas(filesDir).folder();
         File[] files = packs.listFiles();
         long packOther = size(packs);
         if (files != null) for (File f : files) {
@@ -51,8 +51,8 @@ final class StorageSummary {
             packOther -= f.length();
         }
         total += line(s, "Map area downloads in progress", packOther);
-        total += line(s, "Regional routing areas", size(new File(filesDir, "native-regions")));
-        total += line(s, "Full UK offline map and routing", size(new File(filesDir, "offline-routing")));
+        total += line(s, "Regional routing areas", OfflineData.regionalRouting(filesDir).installedBytes());
+        total += line(s, "Full UK offline map and routing", OfflineData.fullUkMap(filesDir).installedBytes());
         long known = total;
         long everything = size(filesDir);
         total += line(s, "Other app data", Math.max(0, everything - known));

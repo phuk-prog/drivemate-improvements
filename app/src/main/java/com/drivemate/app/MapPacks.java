@@ -16,7 +16,7 @@ final class MapPacks {
     static final AtomicInteger GENERATION = new AtomicInteger();
 
     private final File dir;
-    MapPacks(Context c) { dir = new File(c.getFilesDir(), "map-packs"); }
+    MapPacks(Context c) { dir = new File(c.getFilesDir(), OfflineData.MAP_AREAS); }
 
     File file(String id) { return new File(dir, id + ".pmtiles"); }
     private File versionFile(String id) { return new File(dir, id + ".version"); }

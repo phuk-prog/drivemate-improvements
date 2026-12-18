@@ -66,7 +66,7 @@ final class NativeRegionPacks {
         return Collections.emptyList();
     }
     private final Context app;private final File root;
-    NativeRegionPacks(Context context){app=context.getApplicationContext();root=new File(app.getFilesDir(),"native-regions");}
+    NativeRegionPacks(Context context){app=context.getApplicationContext();root=new File(app.getFilesDir(),OfflineData.REGIONAL_ROUTING);}
     /** Packs on offer: the signed daily catalog when the phone has one, plus any pinned in the app. */
     List<Entry> catalog()throws Exception{
         byte[] raw=DmTileEngine.read(app.getAssets().open("native-region-catalog.json"),65536);
