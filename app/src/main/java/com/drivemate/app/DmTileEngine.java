@@ -232,11 +232,7 @@ public final class DmTileEngine {
     }
     /** A JSON array parsed on first use. A limit above zero is the most rows allowed (checked when parsed). */
     static final class Lazy{
-        /** The raw JSON text is kept (it is much smaller than the parsed objects) so a parsed array that Android
-         *  frees under memory pressure can be parsed again from it. Only the parsed array is soft-held. */
-        private String text;private final int limit;
-        private java.lang.ref.SoftReference<JSONArray> parsed;
-        private JSONArray value;
+        private String text;private JSONArray value;private final int limit;
         Lazy(JSONArray v){this(v,-1);}
         Lazy(JSONArray v,int limit){value=v;this.limit=limit;}
         Lazy(String text,int limit){this.text=text;this.limit=limit;}
@@ -244,14 +240,10 @@ public final class DmTileEngine {
         private Source source;
         Lazy(Source source,int limit){this.source=source;this.limit=limit;}
         JSONArray get()throws JSONException{
-            JSONArray v=value;
-            if(v==null&&text!=null){
-                v=parsed==null?null:parsed.get();
-                if(v==null){v=new JSONArray(text);parsed=new java.lang.ref.SoftReference<>(v);}
-            }
-            if(v==null&&source!=null){value=source.build();source=null;v=value;}
-            if(v!=null&&limit>0&&v.length()>limit)throw new JSONException("Road intelligence exceeds cell budget");
-            return v;
+            if(value==null&&text!=null){value=new JSONArray(text);text=null;}
+            if(value==null&&source!=null){value=source.build();source=null;}
+            if(value!=null&&limit>0&&value.length()>limit)throw new JSONException("Road intelligence exceeds cell budget");
+            return value;
         }
     }
     private static String slice(byte[] b,int[] r){return new String(b,r[0],r[1]-r[0],java.nio.charset.StandardCharsets.UTF_8);}
