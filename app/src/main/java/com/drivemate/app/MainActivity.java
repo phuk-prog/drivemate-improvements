@@ -1229,6 +1229,7 @@ public final class MainActivity extends Activity implements LocationListener {
         speedCluster.setElevation(dp(6));
         speedBadgePos = new FrameLayout.LayoutParams(dp(SpeedClusterView.WIDTH_DP), dp(SpeedClusterView.HEIGHT_DP), Gravity.BOTTOM | Gravity.RIGHT);
         speedBadgePos.rightMargin = dp(12);
+        speedCluster.setAlignEnd(true);
         frame.addView(speedCluster, speedBadgePos);
         speedBadgeView = speedCluster;
         gpsChip = text("", 12, Color.WHITE, true);
@@ -1254,9 +1255,9 @@ public final class MainActivity extends Activity implements LocationListener {
         currentRoadPill.setElevation(dp(6));
         currentRoadPill.setVisibility(View.GONE);
         currentRoadPos = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        // Clear of the speed cluster (left) and the recentre button (right).
-        currentRoadPos.leftMargin = dp(116);
-        currentRoadPos.rightMargin = dp(84);
+        // Clear of the recentre button (left) and the speed cluster (right).
+        currentRoadPos.leftMargin = dp(84);
+        currentRoadPos.rightMargin = dp(116);
         frame.addView(currentRoadPill, currentRoadPos);
 
         followButton = chip("◎"); driveSize(followButton);
@@ -5004,7 +5005,7 @@ public final class MainActivity extends Activity implements LocationListener {
             else speedCluster.setUpcoming(metricUnits ? change.kmh : (int) Math.round(change.kmh / 1.609344),
                     NavigationUnits.turnDistance(changeAhead, metricUnits));
             // The road-name pill must clear the second roundel and its distance label (cluster is 150 dp wide).
-            int pillLeft = dp(showNext ? 162 : 116), pillRight = dp(showNext ? 76 : 84);
+            int pillLeft = dp(showNext ? 76 : 84), pillRight = dp(showNext ? 162 : 116);
             if (currentRoadPos != null && (currentRoadPos.leftMargin != pillLeft || currentRoadPos.rightMargin != pillRight)) {
                 currentRoadPos.leftMargin = pillLeft; currentRoadPos.rightMargin = pillRight;
                 if (currentRoadPill != null) currentRoadPill.requestLayout();

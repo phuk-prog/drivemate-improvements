@@ -100,8 +100,14 @@ final class SpeedClusterView extends View {
         setMeasuredDimension(resolveSize((int) dp(WIDTH_DP), w), resolveSize((int) dp(HEIGHT_DP), h));
     }
 
+    /** True when the cluster sits at the right of the screen: drawn mirrored so the speed circle hugs the edge. */
+    private boolean alignEnd;
+    void setAlignEnd(boolean end) { if (alignEnd != end) { alignEnd = end; invalidate(); } }
+    /** An x position measured from the cluster's leading edge, flipped when it is aligned to the right. */
+    private float x(float fromStart) { return alignEnd ? getWidth() - fromStart : fromStart; }
+
     @Override protected void onDraw(Canvas canvas) {
-        float r = dp(SPEED_DP) / 2f, cx = r, cy = dp(HEIGHT_DP) - r;
+        float r = dp(SPEED_DP) / 2f, cx = x(r), cy = dp(HEIGHT_DP) - r;
         boolean over = level != SpeedClusterPolicy.Level.NORMAL;
         boolean well = level == SpeedClusterPolicy.Level.WELL_OVER;
         int ringAlpha = night ? 204 : 255;
@@ -129,9 +135,9 @@ final class SpeedClusterView extends View {
             paint.setColor(well ? Color.WHITE : Color.rgb(176, 196, 210));
             canvas.drawText(unit, cx, cy + dp(19), paint);
         }
-        // Posted limit roundel, overlapping the circle's top-right edge.
+        // Posted limit roundel, overlapping the circle's top outer edge (top-left when aligned right).
         if (limit > 0 && SpeedDisplayPolicy.showLimit(limitMode, level)) {
-            float lr = dp(LIMIT_DP) / 2f, lx = dp(96) - lr, ly = lr;
+            float lr = dp(LIMIT_DP) / 2f, lx = x(dp(96) - lr), ly = lr;
             float scale = 1f;
             if (pulseStart >= 0) {
                 long t = SystemClock.uptimeMillis() - pulseStart;
@@ -140,7 +146,7 @@ final class SpeedClusterView extends View {
             }
             drawRoundel(canvas, lx, ly, lr * scale, dp(5) * scale, limit, dp(18) * scale);
             if (nextLimit > 0 && nextLimit != limit) {
-                float nr = dp(NEXT_DP) / 2f, nx = lx + lr + dp(8) + nr, ny = lr;
+                float nr = dp(NEXT_DP) / 2f, nx = x(dp(96) + dp(8) + nr), ny = lr;
                 drawRoundel(canvas, nx, ny, nr, dp(3.5f), nextLimit, dp(12));
                 if (!nextDistance.isEmpty()) {
                     paint.setTypeface(Typeface.DEFAULT_BOLD);
