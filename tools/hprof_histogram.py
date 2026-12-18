@@ -52,14 +52,18 @@ def main(path, top_n=25):
                 p += 1
                 if sub == 0xFF:
                     p += id_size
-                elif sub in (0x01, 0x90):
+                elif sub == 0x01:  # JNI global
                     p += 2 * id_size
-                elif sub in (0x02, 0x03, 0x08, 0x8e):
+                elif sub in (0x02, 0x03, 0x08, 0x8e):  # JNI local, Java frame, thread object, JNI monitor
                     p += id_size + 8
-                elif sub in (0x04, 0x06):
+                elif sub in (0x04, 0x06):  # native stack, thread block
                     p += id_size + 4
-                elif sub in (0x05, 0x07, 0x89, 0x8a, 0x8b, 0x8d):
+                elif sub in (0x05, 0x07, 0x89, 0x8a, 0x8b, 0x8c, 0x8d, 0x90):  # single-id roots (Android adds 0x89-0x90)
                     p += id_size
+                elif sub == 0xFE:  # Android heap dump info: heap type, heap name id
+                    p += 4 + id_size
+                elif sub == 0xC3:  # Android primitive array with no data
+                    p += id_size + 4 + 4 + 1
                 elif sub == 0x20:  # CLASS DUMP
                     cid, q = rd_id(p)
                     q += 4

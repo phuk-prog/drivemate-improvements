@@ -52,7 +52,7 @@ jobs:
             adb shell am dumpheap com.drivemate.android.mapzoom /data/local/tmp/app.hprof
             sleep 30
             adb pull /data/local/tmp/app.hprof emu-out/app.hprof
-            python3 tools/hprof_histogram.py emu-out/app.hprof 40 > emu-out/histogram.txt || true
+            python3 tools/hprof_histogram.py emu-out/app.hprof 40 > emu-out/histogram.txt 2>&1 || true
             rm -f emu-out/app.hprof
             sleep 120
             adb exec-out screencap -p > emu-out/04-driving.png
