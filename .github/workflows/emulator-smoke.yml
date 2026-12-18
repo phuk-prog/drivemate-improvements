@@ -49,6 +49,11 @@ jobs:
             adb shell am start -a android.intent.action.VIEW -d "geo:53.4860,-2.2360" -p com.drivemate.android.mapzoom
             sleep 60
             adb exec-out screencap -p > emu-out/03-route-preview.png
+            adb shell am dumpheap com.drivemate.android.mapzoom /data/local/tmp/app.hprof
+            sleep 30
+            adb pull /data/local/tmp/app.hprof emu-out/app.hprof
+            python3 tools/hprof_histogram.py emu-out/app.hprof 40 > emu-out/histogram.txt || true
+            rm -f emu-out/app.hprof
             sleep 120
             adb exec-out screencap -p > emu-out/04-driving.png
             adb logcat -d > emu-out/logcat.txt
