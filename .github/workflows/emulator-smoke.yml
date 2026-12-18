@@ -44,11 +44,7 @@ jobs:
             sleep 20
             adb exec-out screencap -p > emu-out/01-setup.png
             adb shell input tap 540 2200
-            for i in $(seq 1 25); do
-              echo "== t=$((i*60))s" >> emu-out/meminfo.txt
-              adb shell dumpsys meminfo com.drivemate.android.mapzoom | grep -E 'TOTAL|Java Heap|Native Heap|Graphics|Code|Stack|Private Dirty' >> emu-out/meminfo.txt || true
-              sleep 60
-            done
+            for i in $(seq 1 25); do echo "== t=$((i*60))s" >> emu-out/meminfo.txt; adb shell dumpsys meminfo com.drivemate.android.mapzoom | grep -E "TOTAL|Java Heap|Native Heap|Graphics|Private Dirty" >> emu-out/meminfo.txt || true; sleep 60; done
             adb exec-out screencap -p > emu-out/02-after-download-wait.png
             adb shell am start -a android.intent.action.VIEW -d "geo:53.4860,-2.2360" -p com.drivemate.android.mapzoom
             sleep 60
