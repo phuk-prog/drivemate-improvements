@@ -39,15 +39,18 @@ jobs:
             adb shell pm grant com.drivemate.android.mapzoom android.permission.ACCESS_FINE_LOCATION || true
             adb logcat -c
             adb shell monkey -p com.drivemate.android.mapzoom -c android.intent.category.LAUNCHER 1
-            sleep 1200
-            adb exec-out screencap -p > emu-out/01-before-route.png
+            sleep 30
             adb emu geo fix -2.2426 53.4808
+            sleep 20
+            adb exec-out screencap -p > emu-out/01-setup.png
+            adb shell input tap 540 2200
+            sleep 1500
+            adb exec-out screencap -p > emu-out/02-after-download-wait.png
             adb shell am start -a android.intent.action.VIEW -d "geo:53.4860,-2.2360" -p com.drivemate.android.mapzoom
             sleep 60
-            adb exec-out screencap -p > emu-out/02-route-preview.png
-            adb shell input keyevent KEYCODE_ENTER
-            sleep 60
-            adb exec-out screencap -p > emu-out/03-driving.png
+            adb exec-out screencap -p > emu-out/03-route-preview.png
+            sleep 120
+            adb exec-out screencap -p > emu-out/04-driving.png
             adb logcat -d > emu-out/logcat.txt
             if adb shell pidof com.drivemate.android.mapzoom > emu-out/pid.txt; then echo "App is running"; else echo "App is not running"; exit 1; fi
             if grep -q "FATAL EXCEPTION" emu-out/logcat.txt; then echo "Crash found in logcat"; grep -A5 "FATAL EXCEPTION" emu-out/logcat.txt | head -40; exit 1; fi
