@@ -213,7 +213,7 @@ public final class MainActivity extends Activity implements LocationListener {
         android.view.Choreographer.getInstance().postFrameCallback(smoothFrameClock);
     }
 
-    private void stopSmoothLoop() {
+    void stopSmoothLoop() {
         android.view.Choreographer.getInstance().removeFrameCallback(smoothFrameClock);
         smoothLoopRunning = false;
         if (vectorMap != null) vectorMap.followOnRenderThread(null);
@@ -280,6 +280,9 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean keyboardOpen;
     boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final RoutePreviewController previewScreen=new RoutePreviewController(this);
+    /** Kept for SettingsController, which calls it on the activity. */
+    void showPreview(NavRoute calculated){previewScreen.showPreview(calculated);}
     final SearchController searchScreen=new SearchController(this);
     /** Kept for SettingsController, which calls these on the activity. */
     void refreshSearchSuggestions(){searchScreen.refreshSearchSuggestions();}
@@ -312,11 +315,11 @@ public final class MainActivity extends Activity implements LocationListener {
     LinearLayout shortcutRow;
     // Preview card: one big time, route options, Start (see buildPreviewCard).
     LinearLayout previewCard, previewOptions;
-    private TextView previewTime, previewArrive, previewSubtitle, previewHint;
-    private Button previewStartButton, previewFastestButton, previewAltButton, previewSaveTile, previewParkTile;
+    TextView previewTime, previewArrive, previewSubtitle, previewHint;
+    Button previewStartButton, previewFastestButton, previewAltButton, previewSaveTile, previewParkTile;
     boolean previewShowing;
-    private NavRoute previewFastest, previewAlt, previewAlt2;
-    private Button previewAlt2Button;
+    NavRoute previewFastest, previewAlt, previewAlt2;
+    Button previewAlt2Button;
     private boolean inTunnelNow;
     private int altGeneration;
     private LinearLayout drivingTopPanel;
@@ -361,14 +364,14 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button voiceButton;
     Button followButton;
     private TextView banner;
-    private TextView instructionText;
-    private TurnArrowView maneuverIcon;
-    private TextView nextTurnText;
-    private TextView journeyTimeText;
+    TextView instructionText;
+    TurnArrowView maneuverIcon;
+    TextView nextTurnText;
+    TextView journeyTimeText;
     private TextView gpsAccuracyText, gpsChip;
     private FrameLayout.LayoutParams gpsChipPos;
-    private TextView distanceText;
-    private TextView etaText;
+    TextView distanceText;
+    TextView etaText;
     TextView tripTimingNote;
     private NavRoute timingNoteRoute;
     private boolean timingNoteFresh;
@@ -383,7 +386,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** The lane bar is showing for a straight-on choice at a junction (no turn), ending at this route offset. */
     private boolean straightLaneBar;
     private double straightLaneEnd;
-    private NavigationSessionRuntime navigationRuntime=new NavigationSessionRuntime();
+    NavigationSessionRuntime navigationRuntime=new NavigationSessionRuntime();
     private volatile NavigationSessionRuntime.Engines navigationEngines=navigationRuntime.engines();
     private NavigationPositionEngine positionEngine=navigationEngines.position;
     final MapReview mapReview = new MapReview();
@@ -404,8 +407,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private double tripDrivenMetres;
     private GeoMath.Point tripLastFix;
     Button findParkingButton;
-    private Button previewParkingButton;
-    private Button shareEtaButton;
+    Button previewParkingButton;
+    Button shareEtaButton;
     private int lastGuidanceInstruction;
     private double lastGuidanceSpeed;
     private LinearLayout rerouteSuggestionRow;
@@ -423,16 +426,16 @@ public final class MainActivity extends Activity implements LocationListener {
     boolean pocketMode;
     boolean showSpeedCircle = true, trafficOnMap = true, keepScreenOnDriving = true;
     TextView upcomingSpeedText, upcomingRoadsideText;
-    private Button stopButton;
-    private Button startButton;
-    private Button saveButton;
-    private Button addStopButton;
+    Button stopButton;
+    Button startButton;
+    Button saveButton;
+    Button addStopButton;
     /** Stops after the current destination (Phase 3.3). Guidance still has one destination at a time. */
     private final TripStops tripStops = new TripStops();
     private boolean addingStop, continuingStop, keepStopsOnStop;
-    private Button repeatButton;
-    private Button refreshButton;
-    private TextView routeSummary;
+    Button repeatButton;
+    Button refreshButton;
+    TextView routeSummary;
     DestinationStore places;
     boolean metricUnits;
     private String nextInstruction = "";
@@ -469,7 +472,7 @@ public final class MainActivity extends Activity implements LocationListener {
     /** GPS registration owned by the app process (survives this screen being rebuilt). */
     private LocationHub locationHub;
     /** Carrying on a trip after the screen was rebuilt: no preview, no "Navigation started". */
-    private boolean resumingTrip;
+    boolean resumingTrip;
     private final LocationHub.Sink locationSink = new LocationHub.Sink() {
         @Override public void onFix(Location fix) { if (!isDestroyed()) onLocationChanged(fix); }
         @Override public Runnable prepareFix(Location fix){
@@ -697,11 +700,11 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean speechReady;
     boolean trafficEnabled = false;
     private String incidentEnhancementKey="";
-    private boolean followLocation = true;
+    boolean followLocation = true;
     boolean routing;
     volatile boolean active;
     String apiKey = "";
-    private Destination destination;
+    Destination destination;
     volatile NavRoute route;
     /** When the position stopped matching the route (elapsed ms), or 0. */
     /** The next reroute is because the position stopped matching the route (see planRoute). */
@@ -1154,7 +1157,7 @@ public final class MainActivity extends Activity implements LocationListener {
         navPanelPos.setMargins(dp(8), 0, dp(8), dp(9));
         frame.addView(navigationPanel, navPanelPos);
         navigationPanel.setVisibility(View.GONE);
-        buildPreviewCard(frame);
+        previewScreen.buildPreviewCard(frame);
         buildArrivalCard(frame);
 
         homePanel = new LinearLayout(this);
@@ -1473,7 +1476,7 @@ public final class MainActivity extends Activity implements LocationListener {
         return Math.round(dp * getResources().getDisplayMetrics().density);
     }
 
-    private GradientDrawable topRounded(int color, int radiusDp) {
+    GradientDrawable topRounded(int color, int radiusDp) {
         GradientDrawable background = new GradientDrawable();
         background.setColor(color);
         float r = dp(radiusDp);
@@ -2399,7 +2402,7 @@ public final class MainActivity extends Activity implements LocationListener {
     android.app.Dialog quickSheet;
 
     /** Tap the arrival time in the preview: pick the time you must be there and see when to leave. */
-    private void chooseArriveBy() {
+    void chooseArriveBy() {
         if (route == null || active) return;
         java.util.Calendar c = java.util.Calendar.getInstance();
         c.add(java.util.Calendar.MINUTE, (int) Math.ceil(route.timeSeconds / 60.0) + 15);
@@ -2414,7 +2417,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }, c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE), android.text.format.DateFormat.is24HourFormat(this)).show();
     }
 
-    private int wideCardWidth() {
+    int wideCardWidth() {
         int dpWidth = WideLayout.cardWidthDp(getResources().getConfiguration().screenWidthDp);
         return dpWidth < 0 ? -1 : dp(dpWidth);
     }
@@ -3211,7 +3214,7 @@ public final class MainActivity extends Activity implements LocationListener {
         new AlertDialog.Builder(this).setTitle("Remove a favourite")
                 .setItems(names, (dialog, which) -> {
                     places.removeFavorite(favorites.get(which));
-                    if (destination != null && !active && route != null) showPreview(route);
+                    if (destination != null && !active && route != null) previewScreen.showPreview(route);
                     Toast.makeText(this, "Favourite removed", Toast.LENGTH_SHORT).show();
                 })
                 .setNegativeButton("Cancel", null).show();
@@ -3229,59 +3232,9 @@ public final class MainActivity extends Activity implements LocationListener {
         Toast.makeText(this, "Saved to favourites", Toast.LENGTH_SHORT).show();
     }
 
-    private String previewDetails(NavRoute calculated) {
-        String via = RouteVia.via(calculated.instructions, calculated.lengthMetres);
-        String detail = (via.isEmpty() ? "" : "Via " + via + " · ")
-                + NavigationUnits.displayDistance(calculated.lengthMetres, metricUnits)
-                + " · " + NavigationUnits.duration(calculated.timeSeconds);
-        if (calculated.trafficDelaySeconds > 0 && calculated.trafficFresh(System.currentTimeMillis())) {
-            detail += " · traffic +" + NavigationUnits.duration(calculated.trafficDelaySeconds);
-        } else {
-            detail += RouteMessages.traffic(calculated.live(),calculated.trafficFetchedAtMs,System.currentTimeMillis());
-        }
-        if (!calculated.shortNotice.isEmpty()) detail += "\n" + calculated.shortNotice;
-        if (calculated == previewFastest && previewAlt != null)
-            detail += "\n" + WhyThisRoute.line(calculated.timeSeconds, calculated.lengthMetres, previewAlt.timeSeconds, previewAlt.lengthMetres, metricUnits);
-        else if (calculated == previewFastest) detail += "\n" + WhyThisRoute.line(calculated.timeSeconds, calculated.lengthMetres, Double.NaN, 0, metricUnits);
-        return detail;
-    }
-
     /** The panel that sits at the bottom right now: the preview card while previewing, else the navigation panel. */
     View bottomPanel() {
         return previewShowing && previewCard != null ? previewCard : navigationPanel;
-    }
-
-    private Button previewTile(String label, int iconRes) {
-        Button tile = new Button(this);
-        tile.setAllCaps(false);
-        tile.setText(label);
-        tile.setTextSize(12);
-        tile.setTypeface(tile.getTypeface(), android.graphics.Typeface.BOLD);
-        tile.setTextColor(DARK);
-        tile.setPadding(dp(2), dp(6), dp(2), dp(6));
-        tile.setMinHeight(dp(56)); tile.setMinimumHeight(dp(56));
-        tile.setMinWidth(0); tile.setMinimumWidth(0);
-        android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
-        icon.setTint(CYAN_DEEP);
-        tile.setCompoundDrawablePadding(dp(2));
-        tile.setCompoundDrawablesWithIntrinsicBounds(null, icon, null, null);
-        tile.setBackground(rounded(Color.rgb(241, 245, 247), 14));
-        return tile;
-    }
-
-    private Button previewOption(boolean fastest) {
-        Button option = new Button(this);
-        option.setAllCaps(false);
-        option.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        option.setPadding(dp(12), dp(6), dp(8), dp(6));
-        option.setMinHeight(dp(56)); option.setMinimumHeight(dp(56));
-        option.setOnClickListener(v -> {
-            NavRoute target = fastest ? previewFastest : (v == previewAlt2Button ? previewAlt2 : previewAlt);
-            if (target == null || target == route || active) return;
-            cancelCountdown();
-            installCalculatedRoute(target, true);
-        });
-        return option;
     }
 
     private void buildArrivalCard(FrameLayout frame) {
@@ -3353,152 +3306,12 @@ public final class MainActivity extends Activity implements LocationListener {
         homeScreen.setHomeVisible(homeMode);
     }
 
-    private void buildPreviewCard(FrameLayout frame) {
-        previewCard = new LinearLayout(this);
-        previewCard.setOrientation(LinearLayout.VERTICAL);
-        previewCard.setPadding(dp(14), dp(8), dp(14), dp(14));
-        previewCard.setBackground(topRounded(Color.WHITE, 24));
-        previewCard.setElevation(dp(9));
-        // Any touch on the card stops the auto-start countdown; Start still works.
-        previewCard.setOnTouchListener((v, e) -> {
-            if (e.getAction() == android.view.MotionEvent.ACTION_DOWN) cancelCountdown();
-            return false;
-        });
-        View handle = new View(this);
-        handle.setBackground(rounded(Color.rgb(195, 206, 213), 2));
-        LinearLayout.LayoutParams handlePos = new LinearLayout.LayoutParams(dp(36), dp(4));
-        handlePos.gravity = Gravity.CENTER_HORIZONTAL;
-        handlePos.bottomMargin = dp(8);
-        previewCard.addView(handle, handlePos);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.BOTTOM);
-        previewTime = text("—", 32, DARK, true);
-        previewTime.setTypeface(null, android.graphics.Typeface.BOLD);
-        top.addView(previewTime, new LinearLayout.LayoutParams(0, -2, 1));
-        previewArrive = text("", 15, DARK, false);
-        previewArrive.setPadding(0, 0, 0, dp(4));
-        previewArrive.setContentDescription("Tap to choose a time you must arrive by");
-        previewArrive.setOnClickListener(v -> chooseArriveBy());
-        top.addView(previewArrive);
-        previewCard.addView(top, new LinearLayout.LayoutParams(-1, -2));
-        previewSubtitle = text("", 13, TEXT_MUTED, false);
-        previewCard.addView(previewSubtitle);
-
-        previewOptions = new LinearLayout(this);
-        previewOptions.setOrientation(LinearLayout.HORIZONTAL);
-        previewFastestButton = previewOption(true);
-        previewAltButton = previewOption(false);
-        previewOptions.addView(previewFastestButton, new LinearLayout.LayoutParams(0, -2, 1));
-        LinearLayout.LayoutParams altPos = new LinearLayout.LayoutParams(0, -2, 1);
-        altPos.leftMargin = dp(8);
-        previewOptions.addView(previewAltButton, altPos);
-        previewAlt2Button = previewOption(false);
-        LinearLayout.LayoutParams alt2Pos = new LinearLayout.LayoutParams(0, -2, 1);
-        alt2Pos.leftMargin = dp(8);
-        previewAlt2Button.setVisibility(View.GONE);
-        previewOptions.addView(previewAlt2Button, alt2Pos);
-        previewOptions.setVisibility(View.GONE);
-        LinearLayout.LayoutParams optionsPos = new LinearLayout.LayoutParams(-1, -2);
-        optionsPos.topMargin = dp(10);
-        previewCard.addView(previewOptions, optionsPos);
-
-        previewStartButton = new Button(this);
-        previewStartButton.setAllCaps(false);
-        previewStartButton.setText("Start");
-        previewStartButton.setTextSize(18);
-        previewStartButton.setTypeface(previewStartButton.getTypeface(), android.graphics.Typeface.BOLD);
-        previewStartButton.setTextColor(Color.WHITE);
-        previewStartButton.setBackground(rounded(DARK, 28));
-        previewStartButton.setMinHeight(dp(56)); previewStartButton.setMinimumHeight(dp(56));
-        previewStartButton.setContentDescription("Start navigation");
-        previewStartButton.setOnClickListener(v -> { cancelCountdown(); startNavigation(); });
-        LinearLayout.LayoutParams startPos = new LinearLayout.LayoutParams(-1, dp(56));
-        startPos.topMargin = dp(12);
-        previewCard.addView(previewStartButton, startPos);
-
-        previewHint = text("", 12, TEXT_MUTED, false);
-        previewHint.setGravity(Gravity.CENTER);
-        previewHint.setPadding(0, dp(4), 0, dp(4));
-        previewCard.addView(previewHint, new LinearLayout.LayoutParams(-1, -2));
-
-        // The tiles hand over to the buttons that already hold the logic (they stay in the hidden navigation panel).
-        LinearLayout tiles = new LinearLayout(this);
-        previewSaveTile = previewTile("Save", R.drawable.ic_quick_star);
-        previewSaveTile.setOnClickListener(v -> saveButton.performClick());
-        Button stopTile = previewTile("Add stop", R.drawable.ic_pv_add);
-        stopTile.setOnClickListener(v -> addStopButton.performClick());
-        previewParkTile = previewTile("Parking", R.drawable.ic_cat_parking);
-        previewParkTile.setOnClickListener(v -> previewParkingButton.performClick());
-        Button shareTile = previewTile("Share ETA", R.drawable.ic_pv_share);
-        shareTile.setOnClickListener(v -> shareEtaButton.performClick());
-        Button cancelTile = previewTile("Cancel", R.drawable.ic_pv_close);
-        cancelTile.setContentDescription("Cancel route preview");
-        cancelTile.setOnClickListener(v -> stopButton.performClick());
-        Button[] all = {previewSaveTile, stopTile, previewParkTile, shareTile, cancelTile};
-        for (int i = 0; i < all.length; i++) {
-            LinearLayout.LayoutParams pos = new LinearLayout.LayoutParams(0, -2, 1);
-            pos.leftMargin = i == 0 ? 0 : dp(6);
-            tiles.addView(all[i], pos);
-        }
-        previewCard.addView(tiles, new LinearLayout.LayoutParams(-1, -2));
-
-        FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(wideCardWidth(), -2, wideCardWidth() > 0 ? Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL : Gravity.BOTTOM);
-        frame.addView(previewCard, pos);
-        previewCard.setVisibility(View.GONE);
-    }
-
-    private void updatePreviewCard(NavRoute calculated) {
-        if (previewCard == null) return;
-        boolean previewOnly = NavigationStartPolicy.previewOnly(calculated.provider);
-        previewTime.setText(NavigationUnits.duration(calculated.timeSeconds));
-        String clock = clockFormat().format(new Date(System.currentTimeMillis() + calculated.timeSeconds * 1000L));
-        SpannableString arrive = new SpannableString("Arrive " + clock);
-        arrive.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 7, arrive.length(), 0);
-        previewArrive.setText(arrive);
-        previewSubtitle.setText(previewSubtitleText(calculated));
-        previewStartButton.setVisibility(previewOnly ? View.GONE : View.VISIBLE);
-        previewSaveTile.setText(places.isFavorite(destination) ? "Saved" : "Save");
-        previewParkTile.setVisibility(previewOnly ? View.GONE : View.VISIBLE);
-        renderPreviewOptions();
-    }
-
-    /** "8.2 mi · via A34 · live traffic +3 min" */
-    private String previewSubtitleText(NavRoute calculated) {
-        String via = RouteVia.via(calculated.instructions, calculated.lengthMetres);
-        String detail = NavigationUnits.displayDistance(calculated.lengthMetres, metricUnits)
-                + (via.isEmpty() ? "" : " · via " + via);
-        if (calculated.trafficDelaySeconds > 0 && calculated.trafficFresh(System.currentTimeMillis()))
-            detail += " · traffic +" + NavigationUnits.duration(calculated.trafficDelaySeconds);
-        else detail += RouteMessages.traffic(calculated.live(), calculated.trafficFetchedAtMs, System.currentTimeMillis());
-        return detail;
-    }
-
-    private void renderPreviewOptions() {
-        if (previewOptions == null) return;
-        boolean both = previewFastest != null && previewAlt != null;
-        previewOptions.setVisibility(both ? View.VISIBLE : View.GONE);
-        if (!both) return;
-        styleOption(previewFastestButton, "Main route · " + NavigationUnits.duration(previewFastest.timeSeconds),
-                routeViaLabel(previewFastest), route == previewFastest);
-        styleOption(previewAltButton, NavigationUnits.duration(previewAlt.timeSeconds) + " · "
-                + RouteChoices.difference(previewFastest.timeSeconds, previewFastest.lengthMetres, previewAlt.timeSeconds, previewAlt.lengthMetres, metricUnits),
-                routeViaLabel(previewAlt), route == previewAlt);
-        if (previewAlt2 != null) {
-            previewAlt2Button.setVisibility(View.VISIBLE);
-            styleOption(previewAlt2Button, NavigationUnits.duration(previewAlt2.timeSeconds) + " · "
-                    + RouteChoices.difference(previewFastest.timeSeconds, previewFastest.lengthMetres, previewAlt2.timeSeconds, previewAlt2.lengthMetres, metricUnits),
-                    routeViaLabel(previewAlt2), route == previewAlt2);
-        } else previewAlt2Button.setVisibility(View.GONE);
-    }
-
-    private String routeViaLabel(NavRoute r) {
+    String routeViaLabel(NavRoute r) {
         String via = RouteVia.via(r.instructions, r.lengthMetres);
         return via.isEmpty() ? NavigationUnits.displayDistance(r.lengthMetres, metricUnits) : "via " + via;
     }
 
-    private void styleOption(Button option, String title, String detail, boolean selected) {
+    void styleOption(Button option, String title, String detail, boolean selected) {
         SpannableString text = new SpannableString(title + "\n" + detail);
         text.setSpan(new android.text.style.RelativeSizeSpan(0.82f), title.length() + 1, text.length(), 0);
         option.setText(text);
@@ -3512,7 +3325,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** A second route over different roads, from the router that already knows how to find one. Local routes only. */
-    private void requestAlternative(final NavRoute primary) {
+    void requestAlternative(final NavRoute primary) {
         if (primary.geometryWays.isEmpty() || primary.points.isEmpty()
                 || destination == null || destination.point == null) return;
         final GeoMath.Point start = primary.points.get(0), end = destination.point;
@@ -3526,8 +3339,8 @@ public final class MainActivity extends Activity implements LocationListener {
                 if (result == null || isFinishing() || generation != altGeneration
                         || active || !previewShowing || route != primary) return;
                 previewAlt = result;
-                if (routeSummary != null && route == primary) routeSummary.setText(previewDetails(primary));
-                renderPreviewOptions();
+                if (routeSummary != null && route == primary) routeSummary.setText(previewScreen.previewDetails(primary));
+                previewScreen.renderPreviewOptions();
                 requestSecondAlternative(primary, result, generation);
             });
         });
@@ -3544,50 +3357,9 @@ public final class MainActivity extends Activity implements LocationListener {
                 if (result == null || isFinishing() || generation != altGeneration
                         || active || !previewShowing || previewAlt != first) return;
                 previewAlt2 = result;
-                renderPreviewOptions();
+                previewScreen.renderPreviewOptions();
             });
         });
-    }
-
-    void showPreview(NavRoute calculated) {
-        active = false;
-        applyHighDetailPolicy();
-        if(!resumingTrip){navigationRuntime.driving(false);NavigationService.stop(this,navigationRuntime);}
-        followLocation=false;stopSmoothLoop();updateFollowButton();
-        resubscribeLocationForMode();
-        previewShowing = true;
-        if (calculated != previewFastest && calculated != previewAlt && calculated != previewAlt2) {
-            previewFastest = calculated; previewAlt = null; previewAlt2 = null;
-            requestAlternative(calculated);
-        }
-        homeScreen.setHomeVisible(false);
-        routeSummary.setText(previewDetails(calculated));
-        routeSummary.setVisibility(View.VISIBLE);
-        instructionText.setText(NavigationStartPolicy.previewOnly(calculated.provider)?"Experimental route preview — not for driving.":"Review your route before driving.");
-        maneuverIcon.setVisibility(View.GONE);
-        nextTurnText.setVisibility(View.GONE);
-        distanceText.setText("Distance: " + NavigationUnits.displayDistance(
-                calculated.lengthMetres, metricUnits));
-        journeyTimeText.setText("Drive: " + NavigationUnits.duration(calculated.timeSeconds));
-        etaText.setText("ETA: " + clockFormat()
-                .format(new Date(System.currentTimeMillis()
-                        + calculated.timeSeconds * 1000L)));
-        startButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
-        saveButton.setVisibility(View.VISIBLE);
-        if (addStopButton != null) addStopButton.setVisibility(View.VISIBLE);
-        if (shareEtaButton != null) shareEtaButton.setVisibility(View.VISIBLE);
-        if (previewParkingButton != null) previewParkingButton.setVisibility(NavigationStartPolicy.previewOnly(calculated.provider)?View.GONE:View.VISIBLE);
-        saveButton.setText(places.isFavorite(destination) ? "★ Saved" : "★ Save");
-        repeatButton.setVisibility(View.GONE);
-        refreshButton.setVisibility(View.GONE);
-        stopButton.setText("Cancel");
-        stopButton.setContentDescription("Cancel route preview");
-        stopButton.setVisibility(View.VISIBLE);
-        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setStatus(NavigationStartPolicy.previewOnly(calculated.provider)?"Offline route preview · NOT FOR DRIVING":"Route ready"
-                + (calculated.live() ? " · live traffic" : " · offline route"));
-        updatePreviewCard(calculated);
-        if (!NavigationStartPolicy.previewOnly(calculated.provider)) startCountdown();
     }
 
     /** Like Waze's "Go now": the route starts by itself after this long unless the driver taps anything. */
@@ -3603,21 +3375,21 @@ public final class MainActivity extends Activity implements LocationListener {
             gpsHandler.postDelayed(this, 1000);
         }
     };
-    private void startCountdown() {
+    void startCountdown() {
         if (startButton == null || startButton.getVisibility() != View.VISIBLE) return;
         cancelCountdown();
         countdownLeft = AUTO_START_SECONDS;
         gpsHandler.post(countdownTick);
     }
     /** Any touch on the route card or the map stops the countdown; Start still works. */
-    private void cancelCountdown() {
+    void cancelCountdown() {
         gpsHandler.removeCallbacks(countdownTick);
         if (countdownLeft >= 0 && previewHint != null && previewShowing) previewHint.setText("Auto-start stopped · tap Start when you are ready");
         countdownLeft = -1;
         if (startButton != null) startButton.setText("▶ Start");
     }
 
-    private void startNavigation() {
+    void startNavigation() {
         applyLowPower();
         if (route == null || destination == null) return;
         if (NavigationStartPolicy.previewOnly(route.provider)){showError("Local routing is preview-only until driving guidance is validated.");return;}
@@ -3712,7 +3484,7 @@ public final class MainActivity extends Activity implements LocationListener {
      * streets instead (labels stay upright, no POI clutter). North-up and the
      * home screen keep the high-detail tiles when the setting is on.
      */
-    private void applyHighDetailPolicy() {
+    void applyHighDetailPolicy() {
         if (vectorMap == null) return;
         boolean rotating = active && cameraMode != DrivingDisplayPolicy.CAMERA_NORTH_2D;
         // Never swap the underlying map at a zoom threshold. Separate explicit map choice remains available.
@@ -4163,11 +3935,11 @@ public final class MainActivity extends Activity implements LocationListener {
         if (rerouteSuggestionRow != null) rerouteSuggestionRow.setVisibility(View.GONE);
     }
 
-    private void installCalculatedRoute(NavRoute calculated, boolean firstRoute) {
+    void installCalculatedRoute(NavRoute calculated, boolean firstRoute) {
         installCalculatedRoute(calculated, firstRoute, false);
     }
     /** @param fromEngine the trip engine already installed it (and reset its own state): only show it here */
-    private void installCalculatedRoute(NavRoute calculated, boolean firstRoute, boolean fromEngine) {
+    void installCalculatedRoute(NavRoute calculated, boolean firstRoute, boolean fromEngine) {
         clearPendingRoute();
         rerouteFailures = 0;
         movedRetries = 0;
@@ -4202,7 +3974,7 @@ public final class MainActivity extends Activity implements LocationListener {
         traceInstructionIndex=-1;currentRoundaboutTrace=null;currentJunctionPath=java.util.Collections.emptyList();
         showRoute(calculated, firstRoute);
         if (firstRoute) {
-            showPreview(calculated);
+            previewScreen.showPreview(calculated);
         } else {
             setStatus("Route updated · "+calculated.provider);
             // The engine's next instruction is the announcement of a new route.
@@ -5079,7 +4851,7 @@ public final class MainActivity extends Activity implements LocationListener {
      * instead of finishing the activity.
      */
     /** Arrival clock in the phone's own 12/24-hour setting, so it matches the status bar. */
-    private java.text.DateFormat clockFormat() {
+    java.text.DateFormat clockFormat() {
         return new SimpleDateFormat(android.text.format.DateFormat.is24HourFormat(this) ? "HH:mm" : "h:mm a", Locale.UK);
     }
 
