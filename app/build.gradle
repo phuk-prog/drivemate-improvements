@@ -47,3 +47,10 @@ configurations.configureEach {
         }
     }
 }
+
+// JVM unit tests (app/src/test). Versions match the reviewed lockfile; Android's org.json is
+// stubbed on the JVM, so the real org.json library is used for tests.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20260814'
+}
