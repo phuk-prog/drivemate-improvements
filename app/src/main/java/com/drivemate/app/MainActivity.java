@@ -72,7 +72,7 @@ public final class MainActivity extends Activity implements LocationListener {
     static final int DARK = Color.rgb(10, 39, 59);
     static final int CYAN = Color.rgb(7, 214, 235);
     /** DriveMate Cyan Deep: icons and links on white (cyan itself is for navy surfaces). */
-    private static final int CYAN_DEEP = Color.rgb(10, 127, 144);
+    static final int CYAN_DEEP = Color.rgb(10, 127, 144);
     /** Secondary text on white (6:1). */
     static final int TEXT_MUTED = Color.rgb(82, 99, 111);
     /** DriveMate driving palette: plum panels with a violet route on a cream map. Not Waze or TomTom colours. */
@@ -248,7 +248,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private void updateFollowButton() {
+    void updateFollowButton() {
         if (followButton == null) return;
         boolean paused = active && !followLocation;
         followButton.setText(paused ? "↪" : "◎");
@@ -276,14 +276,15 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean useLocalMap = true;
     private boolean vectorRoadsReady;
     private boolean autoFallback;
-    private View speedBadgeView;
-    private boolean keyboardOpen;
-    private boolean homeMode = true;
+    View speedBadgeView;
+    boolean keyboardOpen;
+    boolean homeMode = true;
     final SetupController setup=new SetupController(this);
+    final HomePanelController homeScreen=new HomePanelController(this);
     final DrivingPanelController drivingPanel=new DrivingPanelController(this);
-    private boolean freeDriving;
+    boolean freeDriving;
     private boolean advanceSpeedVoice = true;
-    private double freeDriveBearing=Double.NaN;
+    double freeDriveBearing=Double.NaN;
     private final FreeDriveRoadMatch freeRoadMatch=new FreeDriveRoadMatch();
     private final EtaAccuracy etaAccuracy=new EtaAccuracy();
     private long autoMapAt;
@@ -297,7 +298,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private int freeLastLimit=-1;
     private long freeAdvanceNode=-1,freeLastLimitAt;
     private String freeContextEndpoint="";
-    private LinearLayout homePanel;
+    LinearLayout homePanel;
     LinearLayout navigationPanel;
     private LinearLayout topMapOverlay;
     private LinearLayout searchBar;
@@ -305,10 +306,10 @@ public final class MainActivity extends Activity implements LocationListener {
     /** Home, Work and Saved shortcuts, directly under the search bar. */
     LinearLayout shortcutRow;
     // Preview card: one big time, route options, Start (see buildPreviewCard).
-    private LinearLayout previewCard, previewOptions;
+    LinearLayout previewCard, previewOptions;
     private TextView previewTime, previewArrive, previewSubtitle, previewHint;
     private Button previewStartButton, previewFastestButton, previewAltButton, previewSaveTile, previewParkTile;
-    private boolean previewShowing;
+    boolean previewShowing;
     private NavRoute previewFastest, previewAlt, previewAlt2;
     private Button previewAlt2Button;
     private boolean inTunnelNow;
@@ -345,15 +346,15 @@ public final class MainActivity extends Activity implements LocationListener {
     TextView topNextTurnText;
     TurnArrowView topTurnArrow;
     TextView verifiedJunctionRoad;
-    private LinearLayout recentList;
-    private Button homeTile;
-    private Button workTile;
-    private FrameLayout.LayoutParams speedBadgePos;
-    private FrameLayout.LayoutParams gpsButtonPos;
+    LinearLayout recentList;
+    Button homeTile;
+    Button workTile;
+    FrameLayout.LayoutParams speedBadgePos;
+    FrameLayout.LayoutParams gpsButtonPos;
     private AutoCompleteTextView destinationInput;
     private final List<Destination> suggestionMatches = new ArrayList<>();
     private Button voiceButton;
-    private Button followButton;
+    Button followButton;
     private TextView banner;
     private TextView instructionText;
     private TurnArrowView maneuverIcon;
@@ -368,7 +369,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean timingNoteFresh;
     private SpeedClusterView speedCluster;
     /** Street-name pill under the car, as in Waze; empty name hides it. */
-    private TextView currentRoadPill;
+    TextView currentRoadPill;
     private FrameLayout.LayoutParams currentRoadPos;
     /** Keeps guidance on screen through one or two brief off-line fixes at speed (see WeakFixHold). */
     private final WeakFixHold weakFixHold=new WeakFixHold();
@@ -389,10 +390,10 @@ public final class MainActivity extends Activity implements LocationListener {
     TextView trafficNoticeText;
     TextView arrivalHintText;
     // Arrival card: shown over the home screen after the last stop is reached.
-    private LinearLayout arrivalCard;
+    LinearLayout arrivalCard;
     private TextView arrivalPlace, arrivalStats;
     private Button arrivalParkButton;
-    private boolean arrivalShowing;
+    boolean arrivalShowing;
     private long tripStartedMs;
     /** Distance driven on this trip (summed from confirmed fixes), so the arrival card is right after a re-route. */
     private double tripDrivenMetres;
@@ -427,8 +428,8 @@ public final class MainActivity extends Activity implements LocationListener {
     private Button repeatButton;
     private Button refreshButton;
     private TextView routeSummary;
-    private DestinationStore places;
-    private boolean metricUnits;
+    DestinationStore places;
+    boolean metricUnits;
     private String nextInstruction = "";
     int voiceMode = DrivingVoicePolicy.NORMAL;
     private int cameraMode = DrivingDisplayPolicy.CAMERA_AUTO_3D;
@@ -538,9 +539,9 @@ public final class MainActivity extends Activity implements LocationListener {
     }
     private long lastJoinCameraAt=-1;
     /** Real Home/Work drive times from TomTom, refreshed at most every 5 minutes. */
-    private String homeEtaLabel;
+    String homeEtaLabel;
     /** Whether the highlighted junction is a roundabout (its diagram stays visible). */
-    private String workEtaLabel;
+    String workEtaLabel;
     private long quickEtaFetchedAt;
     /** Display-only estimate of the vehicle position during short GPS gaps. */
     private final DeadReckoner deadReckoner = new DeadReckoner();
@@ -622,7 +623,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     };
     /** Keeps the GPS chip just above the speed circle, wherever that sits. */
-    private void syncGpsChip(){
+    void syncGpsChip(){
         if(gpsChip==null||gpsChipPos==null||speedBadgePos==null)return;
         gpsChipPos.bottomMargin=speedBadgePos.bottomMargin+dp(SpeedClusterView.HEIGHT_DP+4);
         gpsChip.requestLayout();
@@ -784,7 +785,7 @@ public final class MainActivity extends Activity implements LocationListener {
         sensorManager = (SensorManager) getSystemService(Context.SENSOR_SERVICE);
         if (sensorManager != null) rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR);
         voicePausesMusic = settingsRepository.preferences().getBoolean("voice_pauses_music", false);
-        musicControl = new MusicControl(this, this::updateMusicBars);
+        musicControl = new MusicControl(this, homeScreen::updateMusicBars);
         navigationAudio=navigationRuntime.attachAudio(this,ready->{
             speechReady=ready;
             if(!ready&&!voiceUnavailableShown&&voiceMode!=DrivingVoicePolicy.SILENT){
@@ -1168,9 +1169,9 @@ public final class MainActivity extends Activity implements LocationListener {
         homePanel.addView(grabHandle, 0, handlePos);
 
         LinearLayout tiles = new LinearLayout(this);
-        homeTile = quickTile(R.drawable.ic_quick_home, "Home", "Not set");
-        workTile = quickTile(R.drawable.ic_quick_work, "Work", "Not set");
-        Button savedPlaces = quickTile(R.drawable.ic_quick_star, "Saved", "Places");
+        homeTile = homeScreen.quickTile(R.drawable.ic_quick_home, "Home", "Not set");
+        workTile = homeScreen.quickTile(R.drawable.ic_quick_work, "Work", "Not set");
+        Button savedPlaces = homeScreen.quickTile(R.drawable.ic_quick_star, "Saved", "Places");
         homeTile.setOnClickListener(v -> openQuickDestination(true));
         homeTile.setOnLongClickListener(v -> { configureQuickDestination(true); return true; });
         workTile.setOnClickListener(v -> openQuickDestination(false));
@@ -1318,11 +1319,11 @@ public final class MainActivity extends Activity implements LocationListener {
             boolean imeNow = rootHeight - visible.bottom > dp(160);
             if (imeNow != keyboardOpen) {
                 keyboardOpen = imeNow;
-                setHomeVisible(homeMode);
+                homeScreen.setHomeVisible(homeMode);
             }
         });
-        setHomeVisible(true);
-        refreshHomePanel();
+        homeScreen.setHomeVisible(true);
+        homeScreen.refreshHomePanel();
     }
 
 
@@ -1380,7 +1381,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if(remaining.size()<2)remaining=route.points;
         if(vectorMap!=null){int top=(topMapOverlay!=null?topMapOverlay.getHeight():dp(140))+dp(18);int bottom=navigationPanel.getHeight()+dp(18);vectorMap.previewRoute(remaining,top,bottom,dp(36));}
     }
-    private void applyNavigationChrome() {
+    void applyNavigationChrome() {
         boolean navigating = active;
         if (drivingTopPanel != null)
             drivingTopPanel.setVisibility(navigating ? View.VISIBLE : View.GONE);
@@ -1431,142 +1432,12 @@ public final class MainActivity extends Activity implements LocationListener {
         }
     }
 
-    private Button quickTile(int iconRes, String label, String detail) {
-        Button button = new Button(this);
-        button.setAllCaps(false);
-        button.setTextSize(15);
-        button.setTextColor(DARK);
-        button.setPadding(dp(4), dp(6), dp(4), dp(6));
-        button.setMinWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
-        button.setMinimumWidth(dp(AccessibilityPolicy.MIN_TARGET_DP));
-        button.setMinHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
-        button.setMinimumHeight(dp(AccessibilityPolicy.MIN_TARGET_DP));
-        button.setCompoundDrawablePadding(dp(3));
-        android.graphics.drawable.Drawable icon = getDrawable(iconRes).mutate();
-        icon.setTint(CYAN_DEEP);   // cyan is for navy surfaces; on white the deeper shade keeps 4.5:1
-        button.setCompoundDrawablesWithIntrinsicBounds(null, icon, null, null);
-        button.setMaxLines(4);
-        button.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        button.setBackground(rounded(Color.rgb(241, 245, 247), 14));
-        setTileText(button, label, detail);
-        return button;
-    }
-
-    /** Bold label on the first line, smaller destination name (or hint) below. */
-    private void setTileText(Button tile, String label, String detail) {
-        SpannableString content = new SpannableString(label + "\n" + detail);
-        content.setSpan(new android.text.style.RelativeSizeSpan(0.85f),
-                label.length() + 1, content.length(), 0);
-        tile.setText(content);
-        tile.setContentDescription(label+": "+detail);
-    }
-
-    private void setHomeVisible(boolean show) {
-        homeMode = show;
-        if(!show&&freeDriving){freeDriving=false;resubscribeLocationForMode();freeDriveBearing=Double.NaN;clearFreeRoadContext();getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);}
-        if (homePanel == null || navigationPanel == null) return;
-        if (arrivalShowing && !show) { arrivalShowing = false; if (arrivalCard != null) arrivalCard.setVisibility(View.GONE); }
-        homePanel.setVisibility(show && !keyboardOpen && !freeDriving && !arrivalShowing ? View.VISIBLE : View.GONE);
-        if (show) previewShowing = false;
-        navigationPanel.setVisibility(!show && !keyboardOpen && !previewShowing ? View.VISIBLE : View.GONE);
-        if (previewCard != null)
-            previewCard.setVisibility(!show && !keyboardOpen && previewShowing ? View.VISIBLE : View.GONE);
-        if (speedBadgeView != null) {
-            // Speed only while actually navigating: not on home or route preview.
-            speedBadgeView.setVisibility(keyboardOpen || (!active&&!freeDriving) || (show&&!freeDriving)
-                    ? View.GONE : View.VISIBLE);
-        }
-        if (currentRoadPill != null && (keyboardOpen || !active || show))
-            currentRoadPill.setVisibility(View.GONE);
-        if (followButton != null) {
-            followButton.setVisibility(keyboardOpen ? View.GONE : View.VISIBLE);
-            updateFollowButton();
-        }
-        if (speedBadgePos != null && gpsButtonPos != null) {
-            // During navigation the compact control row is only ~60dp tall.
-            // Keep GPS speed and recenter reachable without hiding the road.
-            // Off the home screen, sit just above the bottom panel (its own
-            // 9 dp margin plus a 10 dp gap). Before its first layout, fall back
-            // to the previous estimates.
-            int navHeight = bottomPanel().getHeight();
-            int above = navHeight > 0 ? navHeight + dp(19) : dp(active ? 100 : 225);
-            speedBadgePos.bottomMargin = freeDriving ? dp(16) : show ? dp(320) : above;
-            gpsButtonPos.bottomMargin = freeDriving ? dp(16) : show ? dp(327) : above;
-            syncGpsChip();
-            if(speedBadgeView!=null)speedBadgeView.requestLayout();
-            if(followButton!=null)followButton.requestLayout();
-        }
-        applyNavigationChrome();
-        updateMusicBars();
-        if (show && !keyboardOpen) refreshHomePanel();
-    }
-
-    private void refreshHomePanel() {
-        if (places == null || recentList == null) return;
-        Destination home = places.home();
-        Destination work = places.work();
-        homeTile.setContentDescription(home == null ? "Set Home" : "Navigate Home to " + home);
-        workTile.setContentDescription(work == null ? "Set Work" : "Navigate Work to " + work);
-        // Real drive time from TomTom when available, otherwise the place name.
-        setTileText(homeTile, "Home", home == null ? "Not set"
-                : homeEtaLabel != null ? homeEtaLabel : home.title);
-        setTileText(workTile, "Work", work == null ? "Not set"
-                : workEtaLabel != null ? workEtaLabel : work.title);
-        maybeFetchQuickEtas();
-        recentList.removeAllViews();
-        List<Destination> recents = places.recent();
-        if (recents.isEmpty()) {
-            TextView empty = text("No recent journeys yet. Find a destination to begin.",
-                    12, TEXT_MUTED, false);
-            empty.setPadding(dp(2), dp(18), dp(2), dp(8));
-            recentList.addView(empty);
-        } else {
-            for (Destination item : recents) {
-                LinearLayout row = new LinearLayout(this);
-                row.setOrientation(LinearLayout.HORIZONTAL);
-                row.setGravity(Gravity.CENTER_VERTICAL);
-                row.setPadding(dp(7), 0, dp(6), 0);
-                TextView name = text(item.title, 15, DARK, false);
-                name.setMaxLines(3);
-
-                row.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
-                if (currentLocation != null && item.point != null) {
-                    // Straight-line distance from the live GPS fix, shown on the right; "Here" when there.
-                    double away = GeoMath.distance(gpsPoint(currentLocation), item.point);
-                    TextView distance = text(away < 80 ? "Here" : NavigationUnits.displayDistance(away, metricUnits),
-                            13, TEXT_MUTED, false);
-                    distance.setPadding(dp(8), 0, 0, 0);
-                    row.addView(distance);
-                }
-                // Remove just this entry; "Clear recent destinations" in
-                // Settings still clears them all.
-                TextView remove = text("×", 22, TEXT_MUTED, false);
-                remove.setGravity(Gravity.CENTER);
-                remove.setContentDescription("Remove " + item.title + " from recent destinations");
-                remove.setOnClickListener(v -> {
-                    places.removeRecent(item);
-                    refreshHomePanel();
-                    refreshSearchSuggestions();
-                });
-                row.addView(remove, new LinearLayout.LayoutParams(dp(48), dp(48)));
-                row.setMinimumHeight(dp(48));
-                row.setFocusable(true);
-                row.setContentDescription("Navigate to "+item.title);
-                row.setOnClickListener(v -> selectDestination(item));
-                recentList.addView(row, new LinearLayout.LayoutParams(-1, -2));
-                View line = new View(this);
-                line.setBackgroundColor(Color.rgb(226, 232, 236));
-                recentList.addView(line, new LinearLayout.LayoutParams(-1, dp(1)));
-            }
-        }
-    }
-
     /**
      * Fetch real Home/Work drive times (with traffic) from TomTom when the home
      * screen is showing. At most once every 5 minutes, and only with a fresh
      * GPS fix and a TomTom key, to keep API use low.
      */
-    private void maybeFetchQuickEtas() {
+    void maybeFetchQuickEtas() {
         if (localRouting() || (!ownRouting() && apiKey.isEmpty()) || places == null || currentLocation == null || active) return;
         if (!LocationTime.freshForRouting(currentLocation)) return;
         long now = SystemClock.elapsedRealtime();
@@ -1584,7 +1455,7 @@ public final class MainActivity extends Activity implements LocationListener {
                 if (isFinishing()) return;
                 homeEtaLabel = homeLabel;
                 workEtaLabel = workLabel;
-                if (homeMode) refreshHomePanel();
+                if (homeMode) homeScreen.refreshHomePanel();
             });
         });
     }
@@ -1876,7 +1747,7 @@ public final class MainActivity extends Activity implements LocationListener {
                                     .setMessage("Favourites, Home and Work will be kept.")
                                     .setPositiveButton("Clear", (d, w) -> {
                                         places.clearRecent();
-                                        refreshHomePanel();
+                                        homeScreen.refreshHomePanel();
                                         refreshSearchSuggestions();
                                     }).setNegativeButton("Cancel", null).show();
                             break;
@@ -1925,7 +1796,7 @@ public final class MainActivity extends Activity implements LocationListener {
                         case 34: voicePausesMusic = !voicePausesMusic;
                             settingsRepository.preferences().edit().putBoolean("voice_pauses_music", voicePausesMusic).apply(); break;
                         case 35: testVoice(); break;
-                        case 36: openMusicAccess(); break;
+                        case 36: homeScreen.openMusicAccess(); break;
                         case 37: mapDebug = !mapDebug; if (vectorMap != null) vectorMap.setDebug(mapDebug); break;
                         case 38:
                             autoZoom = (autoZoom + 1) % 3;
@@ -2318,8 +2189,8 @@ public final class MainActivity extends Activity implements LocationListener {
     MusicControl musicControl;
     /** Developer overlay: tile zoom, tiles loaded/missing/trimmed, points, overlay and draw time. */
     private boolean mapDebug;
-    private LinearLayout musicHomeBar, musicDriveBar;
-    private double musicUntilTurn = -1;
+    LinearLayout musicHomeBar, musicDriveBar;
+    double musicUntilTurn = -1;
 
     /** Compact music strip: track · artist and previous / play-pause / next; "Open Spotify" when idle. */
     private LinearLayout musicBar() {
@@ -2345,10 +2216,10 @@ public final class MainActivity extends Activity implements LocationListener {
         line.setContentDescription("Music. Tap to open your music app, press and hold to choose another");
         line.setOnClickListener(v -> {
             if (musicControl == null) return;
-            if (musicControl.hasSession()) { if (!musicControl.openCurrent(this)) pickMusicApp(); }
+            if (musicControl.hasSession()) { if (!musicControl.openCurrent(this)) homeScreen.pickMusicApp(); }
             else musicIdleTap();
         });
-        line.setOnLongClickListener(v -> { pickMusicApp(); return true; });
+        line.setOnLongClickListener(v -> { homeScreen.pickMusicApp(); return true; });
         bar.addView(line, new LinearLayout.LayoutParams(0, -2, 1));
         String[] glyphs = {"⏮", "⏯", "⏭"};
         String[] names = {"Previous track", "Play or pause", "Next track"};
@@ -2380,30 +2251,6 @@ public final class MainActivity extends Activity implements LocationListener {
         return bar;
     }
 
-    private void updateMusicBars() {
-        if (musicControl == null) return;
-        boolean granted = MusicControl.accessGranted(this);
-        boolean session = musicControl.hasSession();
-        String text = session ? musicControl.line() : "";
-        if (session && text.isEmpty()) text = musicControl.appName();
-        if (!session) text = MusicPolicy.idleText(musicControl.labelFor(musicControl.preferredApp()), granted);
-        for (LinearLayout bar : new LinearLayout[]{musicHomeBar, musicDriveBar}) {
-            if (bar == null) continue;
-            ((TextView) bar.getTag()).setText((session && musicControl.playing() ? "♪  " : "") + text);
-            // Children: 0 cover art, 1 track line, 2 previous, 3 play, 4 next. Idle shows only play (previous and next
-            // need a running player); media keys still work either way.
-            for (int i = 2; i < bar.getChildCount(); i++) bar.getChildAt(i).setVisibility(session || i == 3 ? View.VISIBLE : View.GONE);
-            android.widget.ImageView art = (android.widget.ImageView) bar.getChildAt(0);
-            android.graphics.Bitmap cover = session ? musicControl.art() : null;
-            art.setImageBitmap(cover);
-            art.setVisibility(cover != null ? View.VISIBLE : View.GONE);
-        }
-        // The strip is always there on the home screen, so music can be started without any set-up.
-        if (musicHomeBar != null) musicHomeBar.setVisibility(View.VISIBLE);
-        if (musicDriveBar != null)
-            musicDriveBar.setVisibility(active && MusicPolicy.showWhileDriving(session, musicUntilTurn) ? View.VISIBLE : View.GONE);
-    }
-
     /** Nothing is playing: open the driver's music app, or let them pick one the first time. */
     void musicIdleTap() {
         if (musicControl == null) return;
@@ -2412,31 +2259,8 @@ public final class MainActivity extends Activity implements LocationListener {
             Toast.makeText(this, "No music app found. Install Spotify, YouTube Music or another player.", Toast.LENGTH_LONG).show();
             return;
         }
-        if (musicControl.savedApp() == null && apps.size() > 1) { pickMusicApp(); return; }
-        if (!musicControl.openApp(this, musicControl.preferredApp())) pickMusicApp();
-    }
-
-    /** Choose which music app the strip and the music button open; also where track info is switched on. */
-    void pickMusicApp() {
-        if (musicControl == null) return;
-        List<String[]> apps = musicControl.installedApps();
-        boolean granted = MusicControl.accessGranted(this);
-        List<String> labels = new ArrayList<>();
-        for (String[] a : apps) labels.add(a[1]);
-        if (!granted) labels.add("Show track names (allow notification access)");
-        if (labels.isEmpty()) {
-            Toast.makeText(this, "No music app found. Install Spotify, YouTube Music or another player.", Toast.LENGTH_LONG).show();
-            return;
-        }
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Music app")
-                .setItems(labels.toArray(new String[0]), (d, which) -> {
-                    if (which < apps.size()) {
-                        musicControl.saveApp(apps.get(which)[0]);
-                        musicControl.openApp(this, apps.get(which)[0]);
-                    } else openMusicAccess();
-                })
-                .show();
+        if (musicControl.savedApp() == null && apps.size() > 1) { homeScreen.pickMusicApp(); return; }
+        if (!musicControl.openApp(this, musicControl.preferredApp())) homeScreen.pickMusicApp();
     }
 
     /** Offer the arrival time as a text message to any app the driver picks. Nothing is sent without their choice. */
@@ -2476,14 +2300,6 @@ public final class MainActivity extends Activity implements LocationListener {
     @Override protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         handleExternalIntent(intent);
-    }
-
-    private void openMusicAccess() {
-        if (MusicControl.accessGranted(this)) {
-            Toast.makeText(this, "Music controls are on. Turn off in Android's notification access settings.", Toast.LENGTH_LONG).show();
-        }
-        try { startActivity(MusicControl.accessIntent()); }
-        catch (Exception e) { showError("Open Android Settings › Notifications › Device and app notifications to allow DriveMate."); }
     }
 
     private void showSettings() {
@@ -3277,7 +3093,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }), 280);
     }
 
-    private void refreshSearchSuggestions() {
+    void refreshSearchSuggestions() {
         if (destinationInput == null || places == null) return;
         String text = destinationInput.getText().toString().trim().toLowerCase(Locale.UK);
         suggestionMatches.clear();
@@ -3376,7 +3192,7 @@ public final class MainActivity extends Activity implements LocationListener {
                                             workEtaLabel = null;
                                             if (home) places.setHome(chosen);
                                             else places.setWork(chosen);
-                                            refreshHomePanel();
+                                            homeScreen.refreshHomePanel();
                                             Toast.makeText(this, label + " saved",
                                                     Toast.LENGTH_SHORT).show();
                                             selectDestination(chosen);
@@ -3577,7 +3393,7 @@ public final class MainActivity extends Activity implements LocationListener {
      * Re-register location updates when guidance starts or ends, so the rate
      * matches the mode: fastest while navigating, lighter otherwise.
      */
-    private void resubscribeLocationForMode() {
+    void resubscribeLocationForMode() {
         if (locationManager == null || !locationSubscribed
                 || subscribedForNavigation == wantFastLocation()) return;
         try {
@@ -3736,7 +3552,7 @@ public final class MainActivity extends Activity implements LocationListener {
             });
         });
     }
-    private void clearFreeRoadContext(){
+    void clearFreeRoadContext(){
         freeContextGeneration++;freeContextBusy=false;freeContextRequestedAt=0;freeRoadContext=null;
         freeRoadMatch.reset();freeCameras.reset();freeLastLimit=-1;freeLastLimitAt=0;freeAdvanceNode=-1;freeContextEndpoint="";
         if(vectorMap!=null)vectorMap.setBrowseGeometry(null);
@@ -3819,7 +3635,7 @@ public final class MainActivity extends Activity implements LocationListener {
         freeDriveBearing=Double.NaN;followLocation=true;updateFollowButton();
         if(freeDriving)getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        setHomeVisible(true);
+        homeScreen.setHomeVisible(true);
         setStatus(freeDriving?"Free driving":"Map browsing");
         if(currentLocation!=null)centreOnLocation(true);
     }
@@ -4049,7 +3865,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         places.addFavorite(destination);
         saveButton.setText("★ Saved");
-        refreshHomePanel();
+        homeScreen.refreshHomePanel();
         Toast.makeText(this, "Saved to favourites", Toast.LENGTH_SHORT).show();
     }
 
@@ -4071,7 +3887,7 @@ public final class MainActivity extends Activity implements LocationListener {
     }
 
     /** The panel that sits at the bottom right now: the preview card while previewing, else the navigation panel. */
-    private View bottomPanel() {
+    View bottomPanel() {
         return previewShowing && previewCard != null ? previewCard : navigationPanel;
     }
 
@@ -4174,7 +3990,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (!arrivalShowing) return;
         arrivalShowing = false;
         if (arrivalCard != null) arrivalCard.setVisibility(View.GONE);
-        setHomeVisible(homeMode);
+        homeScreen.setHomeVisible(homeMode);
     }
 
     private void buildPreviewCard(FrameLayout frame) {
@@ -4384,7 +4200,7 @@ public final class MainActivity extends Activity implements LocationListener {
             previewFastest = calculated; previewAlt = null; previewAlt2 = null;
             requestAlternative(calculated);
         }
-        setHomeVisible(false);
+        homeScreen.setHomeVisible(false);
         routeSummary.setText(previewDetails(calculated));
         routeSummary.setVisibility(View.VISIBLE);
         instructionText.setText(NavigationStartPolicy.previewOnly(calculated.provider)?"Experimental route preview — not for driving.":"Review your route before driving.");
@@ -4468,7 +4284,7 @@ public final class MainActivity extends Activity implements LocationListener {
         destinationInput.clearFocus();
         ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
                 .hideSoftInputFromWindow(destinationInput.getWindowToken(), 0);
-        setHomeVisible(false);
+        homeScreen.setHomeVisible(false);
         followLocation = true;
         updateFollowButton();
         topTurnTitle.setVisibility(View.GONE);
@@ -4566,8 +4382,8 @@ public final class MainActivity extends Activity implements LocationListener {
             .setPositiveButton("Route here",(dialog,which)->{if(vectorMap!=map||destination!=previous||requestGeneration!=generation)return;restore.run();if(canDropPin())selectDestination(pin,true);})
             .setNegativeButton("Cancel",(dialog,which)->restore.run()).setOnCancelListener(dialog->restore.run()).show();
     }
-    private void selectDestination(Destination selected){selectDestination(selected,false);}
-    private void selectDestination(Destination selected,boolean keepPinWithoutFix) {
+    void selectDestination(Destination selected){selectDestination(selected,false);}
+    void selectDestination(Destination selected,boolean keepPinWithoutFix) {
         boolean fresh=currentLocation!=null&&LocationTime.freshForRouting(currentLocation);
         if(!fresh&&!keepPinWithoutFix){
             continuingStop=false;addingStop=false;
@@ -4583,7 +4399,7 @@ public final class MainActivity extends Activity implements LocationListener {
         addingStop = false;
         if (!continuing) tripStops.clear(); // choosing a new destination starts a new trip
         if (route != null || active) { keepStopsOnStop = continuing; try { stopNavigation(false); } finally { keepStopsOnStop = false; } }
-        setHomeVisible(false);
+        homeScreen.setHomeVisible(false);
         pinAwaitingFix=null;
         destination = selected;
         displayEntranceMarker(selected);
@@ -4678,7 +4494,7 @@ public final class MainActivity extends Activity implements LocationListener {
             return;
         }
         places.saveParkedCar(gpsPoint(currentLocation), System.currentTimeMillis());
-        refreshHomePanel();
+        homeScreen.refreshHomePanel();
         Toast.makeText(this, "Parked car saved locally", Toast.LENGTH_LONG).show();
     }
 
@@ -4753,7 +4569,7 @@ public final class MainActivity extends Activity implements LocationListener {
         GeoMath.Point saved = places.parkedCar();
         if (saved == null) {
             Toast.makeText(this, "No saved parking position", Toast.LENGTH_SHORT).show();
-            refreshHomePanel();
+            homeScreen.refreshHomePanel();
             return;
         }
         // Leave the saved position visible rather than having the next live
@@ -4769,11 +4585,11 @@ public final class MainActivity extends Activity implements LocationListener {
                 .setNeutralButton("Clear saved position", (dialog, which) -> {
                     places.clearParkedCar();
                     if (vectorMap != null) vectorMap.setParkedCar(null);
-                    refreshHomePanel();
+                    homeScreen.refreshHomePanel();
                 }).show();
     }
 
-    private GeoMath.Point gpsPoint(Location location) {
+    GeoMath.Point gpsPoint(Location location) {
         return new GeoMath.Point(location.getLatitude(), location.getLongitude());
     }
 
@@ -5365,7 +5181,7 @@ public final class MainActivity extends Activity implements LocationListener {
         verifiedJunctionRoad.setText("SIGNS · "+sign);
         verifiedJunctionRoad.setVisibility(!sign.isEmpty() && untilTurn<=DrivingDisplayPolicy.signpostHorizon(speedNow)?View.VISIBLE:View.GONE);
         topTurnTitle.setVisibility(View.GONE);
-        musicUntilTurn = untilTurn; updateMusicBars();
+        musicUntilTurn = untilTurn; homeScreen.updateMusicBars();
         updateCurrentRoadPill(result.roadName);
         int iconSide = dp(getResources().getConfiguration().screenWidthDp<360 ? 60 : 68);
         if (topTurnArrow.getLayoutParams().width != iconSide) {
@@ -5730,7 +5546,7 @@ public final class MainActivity extends Activity implements LocationListener {
         }
         lastCameraUpdate = 0;
         stopButton.setVisibility(View.GONE);
-        setHomeVisible(true);
+        homeScreen.setHomeVisible(true);
         startButton.setVisibility(View.GONE);
         saveButton.setVisibility(View.GONE);
         if (addStopButton != null) addStopButton.setVisibility(View.GONE);
@@ -5811,7 +5627,7 @@ public final class MainActivity extends Activity implements LocationListener {
         if (previewHint != null && previewShowing && countdownLeft < 0) previewHint.setText(message);
     }
 
-    private void showError(String message) {
+    void showError(String message) {
         String safe = message == null || message.trim().isEmpty()
                 ? "Unable to complete this request." : message;
         setStatus(safe);

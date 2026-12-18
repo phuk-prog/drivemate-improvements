@@ -280,7 +280,7 @@ final class DrivingPanelController {
             if (!a.musicControl.hasSession()) { a.musicIdleTap(); return; }
             a.musicControl.playPause();
         });
-        music.setOnLongClickListener(v -> { a.pickMusicApp(); return true; });
+        music.setOnLongClickListener(v -> { a.homeScreen.pickMusicApp(); return true; });
         a.quickMute = roundQuickButton("🔊", "Mute or unmute voice guidance");
         a.quickMute.setOnClickListener(v -> {
             a.setVoiceMode(a.voiceMode == DrivingVoicePolicy.SILENT ? DrivingVoicePolicy.NORMAL : DrivingVoicePolicy.SILENT);
