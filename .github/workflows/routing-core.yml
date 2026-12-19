@@ -61,6 +61,7 @@ jobs:
           python3 tools/routing_core/export.py data/roads.osm.pbf map-builder data/core.sqlite
           /usr/bin/time -v ./build_core data/core.sqlite data/uk.dmcore 2>&1 | tee out/build.txt
           rm data/core.sqlite
+          mv data/core.sqlite.ways data/uk.dmcore.ways   # export.py writes the road facts beside its database
           ls -l data/uk.dmcore* | tee out/sizes.txt
           sha256sum data/uk.dmcore data/uk.dmcore.ways | tee out/sha256.txt
       - name: Format 4 back to format 3, to compare with the published core (release 5)
