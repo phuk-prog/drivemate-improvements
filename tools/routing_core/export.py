@@ -82,6 +82,74 @@ def public_track(tags):
                  or tags.get("designation", "").startswith("unclassified")))
 
 
+def open_car_lane(value, tags):
+    """The lane list must leave a car lane usable. Blank entries inherit the road default."""
+    if value.startswith("(") and value.endswith(")"):
+        value = value[1:-1]
+    lanes = [lane.strip() for lane in value.split("|")]
+    if len(lanes) < 2 or not set(lanes) <= {"yes", "no", "private", "designated", ""}:
+        return False
+    if "yes" in lanes:
+        return True
+    return "" in lanes and "no" in lanes and not any(
+        k.startswith(ACCESS_KEYS) and not k.endswith(":conditional") for k in tags)
+
+
+def static_car_conditions(tags, direction):
+    """Keep only directions usable at all times under the ordinary passenger car profile.
+
+    Work on the routing copy after collecting guidance. A conditional grant never grants
+    permanent permission. Unresolved whole-road restrictions stay for the builder to reject.
+    """
+    if direction not in ("F", "R", "B"):
+        return
+    allowed = set("FR" if direction == "B" else direction)
+    handled = []
+    for key, raw in tags.items():
+        if not key.endswith(":conditional") or key.split(":")[0] not in (*ACCESS_KEYS, "oneway"):
+            continue
+        parts = key.split(":")[:-1]
+        lanes = parts[1:2] == ["lanes"]
+        side = parts[2:] if lanes else parts[1:]
+        if parts[0] != "oneway" and side not in ([], ["forward"], ["backward"]):
+            return
+        # The Doncaster Road data repeats the exact same lane value before the time.
+        # Only collapse identical lists. A second distinct restriction is never dropped.
+        if lanes:
+            raw = re.sub(r"^([^@;]+?)\s*@\s*\1\s*@\s*", r"\1 @ ", raw)
+        # A single clause may include semicolons inside its opening-hours parentheses.
+        clause = re.fullmatch(r"([^;@]+)\s*@\s*(?:\(([^()@]+)\)|([^;@()]+))", raw.strip())
+        value = clause[1].strip() if clause else ""
+        condition = (clause[2] or clause[3]).strip() if clause else ""
+        if parts[0] == "oneway":
+            if not condition or parts[1:] not in ([], ["motorcar"], ["motor_vehicle"], ["vehicle"]):
+                return
+            if value not in ("no", "yes", "-1"):
+                return
+            if value != "no":
+                allowed.intersection_update("F" if value == "yes" else "R")
+        elif lanes and not side and direction == "B":
+            return  # An undirected list does not say which side stays open.
+        elif condition and lanes and open_car_lane(value, tags):
+            pass
+        elif condition and not lanes and value in ("yes", "permissive"):
+            pass  # Static access (including destination, private and no) still applies.
+        elif re.fullmatch(r"occupancy\s*>\s*16|seats\s*(?:>\s*8|>=\s*16)|weight\s*>\s*7\.5|height\s*>\s*5\.5", condition):
+            pass  # Coach or heavy vehicle rule outside this ordinary-car profile.
+        elif side:
+            # Unsupported or timed directional limit. Never use that side, even off peak.
+            allowed.discard("F" if side == ["forward"] else "R")
+        else:
+            return
+        handled.append(key)
+    if not handled or not allowed:
+        return
+    if len(allowed) == 1 and direction == "B":
+        tags["oneway"] = "yes" if "F" in allowed else "-1"
+    for key in handled:
+        del tags[key]
+
+
 def private_road(tags):
     """A road a car may use to reach a place on it, but never to pass through: private, customers, permit holders
     or "access only" (destination), which the law likewise forbids as a short cut.
@@ -311,6 +379,8 @@ def main(pbf, map_repo, out, extras=None):
             # A road closed only in bad weather is open on an ordinary day.
             for key in [k for k in tags if k.endswith(":conditional") and weather_only(tags[k])]:
                 del tags[key]
+            if any(k.endswith(":conditional") for k in tags):
+                static_car_conditions(tags, roads.direction(tags))
             private = private_road(tags)
             owners = owners_road(tags)
             if private:

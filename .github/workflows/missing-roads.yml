@@ -1,0 +1,38 @@
+name: Why roads are missing from the new core
+
+# Stage 3: the new routing-core build lacks 619 roads that the published core (release 5) has. For a sample of them,
+# shows whether they survive the road cut, their tags, and whether all their nodes have locations.
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage3/missing-roads]
+    paths:
+      - 'tools/routing_core/diagnose/**'
+      - '.github/workflows/missing-roads.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Map copy, both cuts
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
+          pip install -q osmium
+          osmium --version | head -1
+          bash tools/routing_core/diagnose/fetch_map.sh roads
+      - name: Look at the missing roads
+        run: |
+          python3 tools/routing_core/diagnose/why_missing.py data/roads.osm.pbf data/uk.osm.pbf tools/routing_core/diagnose/missing_sample.txt | tee why.txt
+          cat why.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: why-missing
+          path: why.txt
