@@ -3,7 +3,9 @@
 
 The road graph for the long-distance core, made by the map repository's own builder, so access, barriers, one-way
 and turn rules are the same as in the road packs. Adds one table of per-road facts the search needs, and writes
-OUT.sqlite.ways: the road names, lanes, limits, signals and crossings the app's guidance needs (see CoreWays.java)."""
+OUT.sqlite.ways: the road names, lanes, limits, signals and crossings the app's guidance needs, the enforcement
+relations (average-speed zones), where motorway carriageways end (for merge or lane gain), and a place index of towns,
+villages and streets for search when no road pack is installed (see CoreWays.java, format DMWAYS02)."""
 import re
 import hashlib
 import json
@@ -123,8 +125,27 @@ def owners_road(tags):
     return private_road(tags) and bool({p.strip() for p in (value or "").split(";")} & {"private", "customers", "permit"})
 
 
-def write_ways(path, source_sha, ways, nodes):
-    """ways and nodes: {id: tags}. The layout is described in CoreWays.java."""
+PLACE_CELL = 50000   # place index cell, in micro-degrees (0.05 degrees, about 5.5 km north-south)
+
+
+def lanes_number(value):
+    """A lane count read as the app reads it (org.json optInt): "3" and "3.0" are 3, anything else 0."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0
+    return int(number) if math.isfinite(number) and abs(number) < 2 ** 31 else 0
+
+
+def place_cell(lat_e6, lon_e6):
+    return ((lat_e6 + 90_000_000) // PLACE_CELL) << 32 | ((lon_e6 + 180_000_000) // PLACE_CELL)
+
+
+def write_ways(path, source_sha, ways, nodes, relations=(), motorway_ends=None, places=()):
+    """ways and nodes: {id: tags}; relations: [id, tags, [[role, type, ref], ...]] enforcement rows; motorway_ends:
+    {node id: (lanes, way id & 0x7fffffff)} with (0, -1) where two carriageways end; places: [name, lat_e6, lon_e6,
+    kind] rows. The layout is described in CoreWays.java."""
+    motorway_ends = motorway_ends or {}
     sets, texts = {}, []
 
     def set_of(tags):
@@ -138,15 +159,41 @@ def write_ways(path, source_sha, ways, nodes):
     starts = [0]
     for text in texts:
         starts.append(starts[-1] + len(text))
+    def blob(rows):
+        texts = [json.dumps(r, separators=(",", ":"), ensure_ascii=False).encode() for r in rows]
+        offsets = [0]
+        for t in texts:
+            offsets.append(offsets[-1] + len(t))
+        return struct.pack("<%di" % len(offsets), *offsets) + b"".join(texts)
+
+    relations = sorted(relations, key=lambda r: r[0])
+    pairs = sorted({(ref, i) for i, r in enumerate(relations) for role, kind, ref in r[2] if kind == "n"})
+    ends = sorted(motorway_ends.items())
+    places = sorted(places, key=lambda p: (place_cell(p[1], p[2]), p[0], p[1], p[2]))
+    cells = []
+    for i, p in enumerate(places):
+        c = place_cell(p[1], p[2])
+        if not cells or cells[-1][0] != c:
+            cells.append((c, i))
     with open(path, "wb") as out:
-        out.write(b"DMWAYS01" + source_sha.encode())
-        out.write(struct.pack("<3i", len(ways), len(nodes), len(texts)))
+        out.write(b"DMWAYS02" + source_sha.encode())
+        out.write(struct.pack("<8i", len(ways), len(nodes), len(texts), len(relations), len(pairs), len(ends),
+                              len(places), len(cells)))
         for ids, numbers in tables:
             out.write(struct.pack("<%dq" % len(ids), *ids))
             out.write(struct.pack("<%di" % len(ids), *numbers))
         out.write(struct.pack("<%di" % len(starts), *starts))
         for text in texts:
             out.write(text)
+        out.write(blob(relations))
+        out.write(struct.pack("<%dq" % len(pairs), *[p[0] for p in pairs]))
+        out.write(struct.pack("<%di" % len(pairs), *[p[1] for p in pairs]))
+        out.write(struct.pack("<%dq" % len(ends), *[e[0] for e in ends]))
+        out.write(struct.pack("<%di" % len(ends), *[e[1][0] for e in ends]))
+        out.write(struct.pack("<%di" % len(ends), *[e[1][1] for e in ends]))
+        out.write(struct.pack("<%dq" % len(cells), *[c[0] for c in cells]))
+        out.write(struct.pack("<%di" % (len(cells) + 1), *([c[1] for c in cells] + [len(places)])))
+        out.write(blob(places))
 
 
 def main(pbf, map_repo, out):
@@ -160,6 +207,9 @@ def main(pbf, map_repo, out):
     closed = set("no private agricultural forestry delivery customers destination_only".split())
     info = []
     way_tags, roadside = {}, {}
+    enforcement = []       # [id, tags, members] of every enforcement relation (average-speed zones and cameras)
+    motorway_ends = {}     # node -> (lanes, way & 0x7fffffff) of motorway carriageways ending there; (0, -1) if two
+    places, streets = [], {}   # towns and villages; one street row per name in each 0.005 degree square
 
     def bus_street(tags):
         if "designated" not in (tags.get("bus"), tags.get("psv")):
@@ -206,6 +256,9 @@ def main(pbf, map_repo, out):
 
     class Reader(osmium.SimpleHandler):
         def node(self, n):
+            if n.tags.get("place") in roads.PLACES and n.tags.get("name"):
+                places.append([roads.road_name(n.tags["name"]), round(n.location.lat * 1e6),
+                               round(n.location.lon * 1e6), n.tags["place"]])
             if n.tags.get("highway") in ("traffic_signals", "crossing", "speed_camera") or "traffic_calming" in n.tags:
                 roadside[n.id] = {k: n.tags.get(k) for k in ROADSIDE_KEYS if k in n.tags}
             barrier = n.tags.get("barrier")
@@ -228,6 +281,15 @@ def main(pbf, map_repo, out):
             except (ValueError, RuntimeError):
                 return
             tags = dict(w.tags)
+            # As the road packs (DmTileEngine.junctionDetails): the last point of each motorway carriageway and its
+            # lane count, which tells a merge from a lane gain where a slip road joins.
+            if tags.get("highway") == "motorway" and len(refs) > 1:
+                end, entry = refs[-1][0], (lanes_number(tags.get("lanes")), w.id & 0x7fffffff)
+                motorway_ends[end] = (0, -1) if end in motorway_ends else entry
+            if tags.get("name") and tags.get("highway"):
+                mid = refs[len(refs) // 2]
+                lat, lon = round(mid[1] * 1e6), round(mid[2] * 1e6)
+                streets.setdefault((tags["name"], lat // 5000, lon // 5000), [tags["name"], lat, lon, "street"])
             if tags.get("service") == "emergency_access":
                 return
             if public_track(tags):
@@ -273,6 +335,8 @@ def main(pbf, map_repo, out):
             info.append((w.id, avoid, slow, 1.0 if through else 10.0))
 
         def relation(self, r):
+            if r.tags.get("type") == "enforcement" and len(r.members) <= 1000:
+                enforcement.append([r.id, dict(r.tags), [[m.role, m.type, m.ref] for m in r.members]])
             if r.tags.get("type") != "restriction":
                 return
             for tags, members in repaired(dict(r.tags), [(m.role, m.type, m.ref) for m in r.members]):
@@ -336,7 +400,8 @@ def main(pbf, map_repo, out):
     with open(pbf, "rb") as source:
         for block in iter(lambda: source.read(1 << 20), b""):
             digest.update(block)
-    write_ways(out + ".ways", digest.hexdigest(), way_tags, roadside)
+    write_ways(out + ".ways", digest.hexdigest(), way_tags, roadside, enforcement, motorway_ends,
+               places + list(streets.values()))
 
 if __name__ == "__main__":
     main(*sys.argv[1:4])

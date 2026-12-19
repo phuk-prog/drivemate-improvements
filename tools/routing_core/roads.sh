@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The fixed UK map copy, reduced to roads, ferries, barriers and turn restrictions: data/roads.osm.pbf
+# The fixed UK map copy, reduced to roads, ferries, barriers, turn restrictions, enforcement relations and places: data/roads.osm.pbf
 set -euo pipefail
 python3 - <<'PY'
 import hashlib, json, urllib.request
@@ -17,6 +17,6 @@ with open("uk.osm.pbf", "wb") as out:
 assert full.hexdigest() == s["source_sha256"], "map copy damaged"
 PY
 mkdir -p data
-osmium tags-filter uk.osm.pbf w/highway w/route=ferry r/type=restriction n/barrier -o data/roads.osm.pbf --overwrite
+osmium tags-filter uk.osm.pbf w/highway w/route=ferry r/type=restriction n/barrier r/type=enforcement n/place -o data/roads.osm.pbf --overwrite
 rm uk.osm.pbf
 ls -l data

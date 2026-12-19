@@ -826,15 +826,7 @@ public final class DmTileEngine {
     }
     /** Best text match first (starts with the text, same words in order, any order, then with a typing mistake allowed); among equals the nearest to {@code near}. At most 20. */
     synchronized List<JSONArray> regionalSearch(String query,GeoMath.Point near)throws Exception{
-        RegionPlaceIndex ri=regionIndex();
-        int[][] ranked=ri.index.rank(query.trim().toLowerCase(Locale.ROOT),4000);
-        final double[] dist=new double[ranked.length];
-        for(int i=0;i<ranked.length;i++)dist[i]=near==null?0:GeoMath.distance(near,new GeoMath.Point(ri.lat[ranked[i][1]]/1e6,ri.lon[ranked[i][1]]/1e6));
-        Integer[] order=new Integer[ranked.length];for(int i=0;i<order.length;i++)order[i]=i;
-        java.util.Arrays.sort(order,(x,y)->ranked[x][0]!=ranked[y][0]?Integer.compare(ranked[x][0],ranked[y][0]):Double.compare(dist[x],dist[y]));
-        ArrayList<JSONArray> rows=new ArrayList<>();
-        for(int i=0;i<order.length&&rows.size()<20;i++)rows.add(ri.row(ranked[order[i]][1]));
-        return rows;
+        return regionIndex().search(query,near);
     }
     public synchronized JSONObject wayTags(long id,Set<String> cells)throws Exception{
         // Same answer as scanning features(cells): the tags from the last cell (in key order) that holds the way.

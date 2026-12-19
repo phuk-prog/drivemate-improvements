@@ -139,7 +139,12 @@ final class NativeRegionalRouter {
         String q=query==null?"":query.trim();if(q.length()<2||q.length()>100)return Collections.emptyList();
         NativeRegionPacks packs=new NativeRegionPacks(app);
         DmUnifiedRegion region;
-        try{region=near==null?NativeRegionPacks.stockport(app):packs.select(near,null);}catch(IOException noRegion){return Collections.emptyList();}
+        try{region=near==null?NativeRegionPacks.stockport(app):packs.select(near,null);}
+        catch(IOException noRegion){
+            // No road pack here: the routing core's place index (towns, villages, streets), when it has one.
+            CoreRouter core=near==null?null:CoreRouter.installed(app);
+            return core==null?Collections.emptyList():core.search(q,near);
+        }
         List<JSONArray> rows=region.engine.regionalSearch(q,near);
         List<Destination> out=new ArrayList<>();
         for(JSONArray row:rows){
