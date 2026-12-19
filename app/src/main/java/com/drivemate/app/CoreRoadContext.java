@@ -25,10 +25,22 @@ final class CoreRoadContext {
 
     static NativeRegionalRouter.RoadContext build(DmCoreEngine engine, CoreWays ways, GeoMath.Point p) throws Exception {
         double[] bounds = DmUnifiedRegion.localBounds(p, null);
+        Area a = area(engine, ways, bounds, java.util.Collections.<Long>emptySet(), MAX_SEGMENTS);
+        return new NativeRegionalRouter.RoadContext(Collections.unmodifiableList(a.rows), bounds,
+                NativeMapScene.browse(a.features, bounds), Collections.unmodifiableList(a.cameras));
+    }
+
+    /** The roads of an area as tile rows: e7 rows for the matcher, e6 rows for the map, and on-road cameras. */
+    static final class Area {
+        final List<JSONArray> rows = new ArrayList<>(), features = new ArrayList<>(), cameras = new ArrayList<>();
+    }
+
+    /** Roads with a point in {@code bounds}, one row per way, leaving out the ways in {@code skip}. */
+    static Area area(DmCoreEngine engine, CoreWays ways, double[] bounds, java.util.Set<Long> skip, int maxSegments) throws Exception {
         Map<Long, List<DmCoreEngine.Road>> byWay = new LinkedHashMap<>();
-        for (DmCoreEngine.Road r : engine.roadsIn(bounds, MAX_SEGMENTS))
-            byWay.computeIfAbsent(r.way, k -> new ArrayList<>()).add(r);
-        List<JSONArray> rows = new ArrayList<>(), features = new ArrayList<>(), cameras = new ArrayList<>();
+        for (DmCoreEngine.Road r : engine.roadsIn(bounds, maxSegments))
+            if (!skip.contains(r.way)) byWay.computeIfAbsent(r.way, k -> new ArrayList<>()).add(r);
+        Area out = new Area();
         java.util.Set<Long> cameraSeen = new java.util.HashSet<>();
         for (Map.Entry<Long, List<DmCoreEngine.Road>> e : byWay.entrySet()) {
             JSONObject tags = ways.way(e.getKey());
@@ -39,30 +51,95 @@ final class CoreRoadContext {
             // One row per way: the map and the matcher both look a way up by its id. When the way leaves the area and
             // comes back, the longest stretch is kept (the others are at the edge of the area).
             List<DmCoreEngine.Road> piece = longest(join(oriented));
-            {
-                JSONArray e7 = new JSONArray(), e6 = new JSONArray(), refs = new JSONArray();
-                for (int s = 0; s < piece.size(); s++) {
-                    DmCoreEngine.Road r = piece.get(s);
-                    for (int k = s == 0 ? 0 : 1; k < r.nodes.length; k++) {   // shared junction point once
-                        e7.put(new JSONArray().put(r.lat[k] * 10L).put(r.lon[k] * 10L));
-                        e6.put(new JSONArray().put(r.lat[k]).put(r.lon[k]));
-                        refs.put(r.nodes[k]);
-                        JSONObject node = ways.node(r.nodes[k]);
-                        if (node != null && "speed_camera".equals(node.optString("highway"))
-                                && inside(bounds, r.lat[k], r.lon[k]) && cameraSeen.add(r.nodes[k]))
-                            cameras.add(new JSONArray().put(r.nodes[k]).put(r.lat[k]).put(r.lon[k]).put(node));
-                    }
+            JSONArray e7 = new JSONArray(), e6 = new JSONArray(), refs = new JSONArray();
+            for (int s = 0; s < piece.size(); s++) {
+                DmCoreEngine.Road r = piece.get(s);
+                for (int k = s == 0 ? 0 : 1; k < r.nodes.length; k++) {   // shared junction point once
+                    e7.put(new JSONArray().put(r.lat[k] * 10L).put(r.lon[k] * 10L));
+                    e6.put(new JSONArray().put(r.lat[k]).put(r.lon[k]));
+                    refs.put(r.nodes[k]);
+                    JSONObject node = ways.node(r.nodes[k]);
+                    if (node != null && "speed_camera".equals(node.optString("highway"))
+                            && inside(bounds, r.lat[k], r.lon[k]) && cameraSeen.add(r.nodes[k]))
+                        out.cameras.add(new JSONArray().put(r.nodes[k]).put(r.lat[k]).put(r.lon[k]).put(node));
                 }
-                // The core does not record whether a two-way segment runs with or against the way's mapped order,
-                // so tags that depend on it (maxspeed:forward, lanes:backward ...) would be read the wrong way
-                // round half the time. They are left out there: no limit shown is safer than the wrong one.
-                JSONObject rowTags = allOneWay(piece) ? tags : withoutDirectional(tags);
-                rows.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e7).put(refs));
-                features.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e6).put(refs));
+            }
+            // The core does not record whether a two-way segment runs with or against the way's mapped order,
+            // so tags that depend on it (maxspeed:forward, lanes:backward ...) would be read the wrong way
+            // round half the time. They are left out there: no limit shown is safer than the wrong one.
+            JSONObject rowTags = allOneWay(piece) ? tags : withoutDirectional(tags);
+            out.rows.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e7).put(refs));
+            out.features.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e6).put(refs));
+        }
+        return out;
+    }
+
+    private static final double[] MARGINS = {1, .65, .4, .2};
+
+    /**
+     * The drawn road picture for a core route, as the tiles give it for theirs: every road the route uses (from the
+     * route's own points, so each step lies on its road) and the roads around it from the core. The surroundings follow
+     * the tile rules: the route's box at shrinking margins, else the area around the start, else the route roads alone.
+     * The route's roadside events ride on the scene, as on a tile route.
+     */
+    static NativeMapScene routeScene(DmCoreEngine engine, CoreWays ways, DmCoreEngine.Route path,
+                                     NativeRouteIntelligence.Result roadside) throws Exception {
+        Map<Long, JSONArray> routeRows = routeRows(ways, path);
+        List<double[]> tries = new ArrayList<>();
+        for (double m : MARGINS) {
+            try { tries.add(DmUnifiedRegion.displayBounds(path.points, false, m)); } catch (IOException tooWide) { /* next */ }
+        }
+        tries.add(DmUnifiedRegion.localBounds(path.points.get(0), null));
+        for (double[] bounds : tries) {
+            try {
+                Area around = area(engine, ways, bounds, routeRows.keySet(), 16_000);
+                List<JSONArray> rows = new ArrayList<>(routeRows.values());
+                rows.addAll(around.features);
+                if (rows.size() > 16_000) continue;
+                return withRoadside(NativeMapScene.create(rows, path.points, path.ways, path.nodeIds, bounds), roadside);
+            } catch (IOException dense) {
+                android.util.Log.w("CoreRoadContext", "Route surroundings unavailable: " + dense.getMessage());
             }
         }
-        return new NativeRegionalRouter.RoadContext(Collections.unmodifiableList(rows), bounds,
-                NativeMapScene.browse(features, bounds), Collections.unmodifiableList(cameras));
+        GeoMath.Point o = path.points.get(0);
+        double[] origin = {o.lon, o.lat, o.lon, o.lat};
+        return withRoadside(NativeMapScene.create(new ArrayList<>(routeRows.values()), path.points, path.ways, path.nodeIds, origin), roadside);
+    }
+
+    /**
+     * One map row per road the route uses, made from the route's own points on it (in driving order). A road the route
+     * uses in two separate stretches cannot be one line, so that throws and the route keeps no drawn picture.
+     */
+    static Map<Long, JSONArray> routeRows(CoreWays ways, DmCoreEngine.Route path) throws Exception {
+        Map<Long, JSONArray> rows = new LinkedHashMap<>();
+        Map<Long, Integer> lastStep = new java.util.HashMap<>();
+        for (int i = 0; i < path.ways.size(); i++) {
+            long way = path.ways.get(i);
+            JSONArray row = rows.get(way);
+            if (row == null) {
+                JSONObject tags = ways.way(way);
+                if (tags == null) throw new IOException("Route road missing from the road facts");
+                JSONArray coords = new JSONArray(), refs = new JSONArray();
+                coords.put(e6(path.points.get(i)));
+                refs.put(path.nodeIds.get(i).longValue());
+                row = new JSONArray().put(way).put(withoutDirectional(tags)).put(coords).put(refs);
+                rows.put(way, row);
+            } else if (lastStep.get(way) != i - 1) {
+                throw new IOException("Route uses one road in two separate stretches");
+            }
+            row.getJSONArray(2).put(e6(path.points.get(i + 1)));
+            row.getJSONArray(3).put(path.nodeIds.get(i + 1).longValue());
+            lastStep.put(way, i);
+        }
+        return rows;
+    }
+
+    private static NativeMapScene withRoadside(NativeMapScene scene, NativeRouteIntelligence.Result roadside) {
+        return roadside == null ? scene : scene.withIntelligence(roadside);
+    }
+
+    private static JSONArray e6(GeoMath.Point p) {
+        return new JSONArray().put(Math.round(p.lat * 1e6)).put(Math.round(p.lon * 1e6));
     }
 
     private static boolean inside(double[] b, int lat, int lon) {

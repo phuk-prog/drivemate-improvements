@@ -56,4 +56,32 @@ public class CoreRoadContextTest {
         assertFalse(out.has("maxspeed:forward"));
         assertFalse(out.has("lanes:backward"));
     }
+
+    private static DmCoreEngine.Route route(long[] ways, long[] nodes) {
+        DmCoreEngine.Route r = new DmCoreEngine.Route();
+        for (int i = 0; i < nodes.length; i++) { r.points.add(new GeoMath.Point(53.4 + i * 0.001, -2.2)); r.nodeIds.add(nodes[i]); }
+        for (long w : ways) r.ways.add(w);
+        return r;
+    }
+
+    private static CoreWays fixture() throws Exception {
+        return new CoreWays(new java.io.File(CoreRoadContextTest.class.getClassLoader().getResource("ways02.bin").getFile()).getPath());
+    }
+
+    @Test public void routeRowsFollowTheRouteOneRowPerRoad() throws Exception {
+        java.util.Map<Long, org.json.JSONArray> rows = CoreRoadContext.routeRows(fixture(),
+                route(new long[]{101, 101, 103}, new long[]{1, 2, 3, 4}));
+        assertEquals(2, rows.size());
+        assertEquals("[1,2,3]", rows.get(101L).getJSONArray(3).toString());
+        assertEquals("[3,4]", rows.get(103L).getJSONArray(3).toString());
+        assertEquals(3, rows.get(101L).getJSONArray(2).length());
+        assertEquals("M1", rows.get(101L).getJSONObject(1).getString("ref"));
+    }
+
+    @Test public void oneRoadInTwoStretchesIsRefused() throws Exception {
+        try {
+            CoreRoadContext.routeRows(fixture(), route(new long[]{101, 103, 101}, new long[]{1, 2, 3, 4}));
+            fail("a road used twice apart cannot be one map row");
+        } catch (java.io.IOException expected) { }
+    }
 }

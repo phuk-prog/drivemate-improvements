@@ -114,6 +114,9 @@ final class CoreRouter {
         route.wayNames = names;
         route.shortNotice = RouteMessages.stopsShort(path.startShortMetres, path.endShortMetres);
         route.roadside = roadside(path);
+        // The drawn road picture, as tile routes have. Optional: without it the route works as before.
+        try { route.nativeScene = CoreRoadContext.routeScene(engine, ways, path, route.roadside); }
+        catch (Exception noPicture) { android.util.Log.w("CoreRouter", "No drawn road picture for this route: " + noPicture.getMessage()); }
         return route;
     }
 
