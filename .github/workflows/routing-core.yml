@@ -5,6 +5,11 @@ name: Routing core build
 # Compares the files with the published release so any format change is measured against it.
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the checked core as a release of this repository'
+        type: boolean
+        default: false
   push:
     branches: [feature/routing-core]
     paths:
@@ -22,7 +27,9 @@ concurrency:
 jobs:
   core:
     runs-on: ubuntu-24.04
-    timeout-minutes: 180
+    timeout-minutes: 240
+    permissions:
+      contents: write   # only the publish step, run by hand with publish ticked, uses it
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -97,6 +104,22 @@ jobs:
           raise SystemExit(1 if diff or len(a) != len(b) else 0)
           PY
           cat out/routes4.txt out/same.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the routing files (by hand only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tag=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['source_tag'])")
+          sha=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['source_sha256'])")
+          release="routing-core-6-${tag#uk-map-}"
+          python3 tools/routing_core/publish.py publish "$tag" "$sha" data/uk.dmcore data/uk.dmcore.ways | tee out/publish.txt
+          printf '%s\n' "DriveMate UK long-distance routing files (format $(head -c 8 data/uk.dmcore)), built from $tag (app code $GITHUB_SHA)." \
+            "Map data (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright." \
+            "Routing data is owner-approved, not independently road-validated." > notes.txt
+          gh release create "$release" --repo "$GITHUB_REPOSITORY" --title "$release" --notes-file notes.txt publish/*
+          echo "release $release" | tee -a out/publish.txt
+          cat out/publish.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
