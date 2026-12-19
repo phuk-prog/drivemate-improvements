@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""export.py ROADS.osm.pbf MAP_REPO OUT.sqlite
+"""export.py ROADS.osm.pbf MAP_REPO OUT.sqlite [EXTRAS.osm.pbf]   (EXTRAS: places and enforcement relations only)
 
 The road graph for the long-distance core, made by the map repository's own builder, so access, barriers, one-way
 and turn rules are the same as in the road packs. Adds one table of per-road facts the search needs, and writes
@@ -196,7 +196,7 @@ def write_ways(path, source_sha, ways, nodes, relations=(), motorway_ends=None, 
         out.write(blob(places))
 
 
-def main(pbf, map_repo, out):
+def main(pbf, map_repo, out, extras=None):
     sys.path.insert(0, str(Path(map_repo) / "tools"))
     import osmium
     import build_uk_roads as roads
@@ -375,6 +375,23 @@ def main(pbf, map_repo, out):
 
     rings, road_numbers = {}, {}   # roundabouts (1), slip roads (2) and road numbers, for the rules about turning round
     Reader().apply_file(pbf, locations=True, idx="flex_mem")
+    if extras:
+        # Places and enforcement relations from their own extract, so the routing input stays the original roads.
+        class Extras(osmium.SimpleHandler):
+            def node(self, n):
+                if n.tags.get("place") in roads.PLACES and n.tags.get("name"):
+                    places.append([roads.road_name(n.tags["name"]), round(n.location.lat * 1e6),
+                                   round(n.location.lon * 1e6), n.tags["place"]])
+
+            def relation(self, r):
+                if r.tags.get("type") == "enforcement" and len(r.members) <= 1000:
+                    enforcement.append([r.id, dict(r.tags), [[m.role, m.type, m.ref] for m in r.members]])
+        seen_places = {(p[0], p[1], p[2]) for p in places}
+        seen_relations = {e[0] for e in enforcement}
+        before_places, before_relations = len(places), len(enforcement)
+        Extras().apply_file(extras, locations=True, idx="flex_mem")
+        places[before_places:] = [p for p in places[before_places:] if (p[0], p[1], p[2]) not in seen_places]
+        enforcement[before_relations:] = [e for e in enforcement[before_relations:] if e[0] not in seen_relations]
     builder.flush()
     builder.db.execute("CREATE TABLE ferry(way INTEGER PRIMARY KEY, factor REAL)")
     builder.db.executemany("INSERT OR IGNORE INTO ferry VALUES (?,?)", ferry_times)
@@ -404,4 +421,4 @@ def main(pbf, map_repo, out):
                places + list(streets.values()))
 
 if __name__ == "__main__":
-    main(*sys.argv[1:4])
+    main(*sys.argv[1:5])

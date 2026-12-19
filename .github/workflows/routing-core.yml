@@ -43,7 +43,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo fallocate -l 12G /mnt/uk-swap && sudo chmod 600 /mnt/uk-swap && sudo mkswap /mnt/uk-swap && sudo swapon /mnt/uk-swap
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool libsqlite3-dev
-          pip install -q osmium==4.3.2 numpy
+          pip install -q osmium numpy   # unpinned, as release 5 was built
           lscpu | grep 'Model name'; free -g; df -h /
       - name: Fetch the pinned UK map copy and its builder
         run: |
@@ -58,7 +58,7 @@ jobs:
           set -o pipefail
           mkdir -p out
           g++ -std=c++17 -O3 -march=native tools/routing_core/build_core.cpp -lsqlite3 -o build_core
-          python3 tools/routing_core/export.py data/roads.osm.pbf map-builder data/core.sqlite
+          python3 tools/routing_core/export.py data/roads.osm.pbf map-builder data/core.sqlite data/extras.osm.pbf
           /usr/bin/time -v ./build_core data/core.sqlite data/uk.dmcore 2>&1 | tee out/build.txt
           rm data/core.sqlite
           mv data/core.sqlite.ways data/uk.dmcore.ways   # export.py writes the road facts beside its database
