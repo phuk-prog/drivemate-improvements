@@ -187,6 +187,9 @@ final class CoreWays {
      * Towns, villages and streets within about {@code radiusMetres} of a point, as one search index (rows deduplicated
      * by name and position, as the road packs do). Held softly and reused while the point stays in the same cell.
      */
+    /** The most names one place search keeps in memory. */
+    static final int MAX_PLACES = 50_000;
+
     synchronized RegionPlaceIndex placesNear(GeoMath.Point near, double radiusMetres) throws IOException {
         int lat = (int) Math.round(near.lat * 1e6), lon = (int) Math.round(near.lon * 1e6);
         long key = cell(lat, lon) * 31 + Math.round(radiusMetres);
@@ -200,7 +203,11 @@ final class CoreWays {
         ArrayList<int[]> at = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         try {
-            for (long y = cy - dy; y <= cy + dy; y++) {
+            // Rows of cells outward from the point, and at most MAX_PLACES names, so a dense city cannot fill a
+            // 192 MB heap: the nearest places are always the ones kept.
+            outer:
+            for (int step = 0; step <= 2 * dy; step++) {
+                long y = cy + ((step & 1) == 0 ? step / 2 : -(step + 1) / 2);
                 long from = (y << 32) | Math.max(0, cx - dx), to = (y << 32) | (cx + dx);
                 for (int c = lowerBound(cellKeys, cellCount, from); c < cellCount && file.getLong(cellKeys + c * 8) <= to; c++) {
                     for (int r = file.getInt(cellFirst + c * 4), end = file.getInt(cellFirst + c * 4 + 4); r < end; r++) {
@@ -208,6 +215,7 @@ final class CoreWays {
                         String n = row.getString(0);
                         int la = row.getInt(1), lo = row.getInt(2);
                         if (!seen.add(n + "|" + la + "|" + lo)) continue;
+                        if (names.size() >= MAX_PLACES) break outer;
                         names.add(n); at.add(new int[]{la, lo});
                         kinds.add(row.optString(3, "Mapped place")); codes.add(row.length() > 4 ? row.optString(4) : null);
                     }
