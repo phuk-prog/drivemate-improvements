@@ -1,0 +1,15 @@
+{
+  "note": "Scorecard test routes. Points are near the roads named; every engine snaps them to its nearest road. Each route is replayed clean and with a wrong turn at about 35% and 70% of the way.",
+  "routes": [
+    {"id": "city", "name": "Bristol: Temple Meads to Clifton Village", "kind": "city centre",
+     "from": [51.4494, -2.5810], "to": [51.4560, -2.6200], "gps_sigma_m": 6},
+    {"id": "motorway", "name": "Bristol M32 to Swindon by the M4", "kind": "motorway",
+     "from": [51.4790, -2.5600], "to": [51.5580, -1.7820], "gps_sigma_m": 3},
+    {"id": "rural", "name": "Wells to Cheddar by country roads", "kind": "rural lanes",
+     "from": [51.2090, -2.6470], "to": [51.2770, -2.7770], "gps_sigma_m": 3},
+    {"id": "roundabouts", "name": "Milton Keynes: Central to Kingston", "kind": "roundabout-heavy town",
+     "from": [52.0406, -0.7594], "to": [52.0287, -0.6999], "gps_sigma_m": 4},
+    {"id": "tunnel", "name": "A3 through the Hindhead Tunnel", "kind": "tunnel",
+     "from": [51.1390, -0.7000], "to": [51.0850, -0.7550], "gps_sigma_m": 3}
+  ]
+}
