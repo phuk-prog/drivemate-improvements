@@ -1,0 +1,13 @@
+// Standalone emulator instrumentation. This project is never packaged in DriveMate.
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+android {
+    namespace 'com.drivemate.scorecard'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.drivemate.scorecard'
+        minSdk 31
+        targetSdk 34
+    }
+}
