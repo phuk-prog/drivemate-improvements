@@ -86,6 +86,7 @@ dismiss
 tap_text "Start" "Go" "Drive" "Start navigation" || true
 sleep 5
 adb exec-out screencap -p > "$out/01-navigating.png"
+adb shell uiautomator dump /data/local/tmp/ui-driving.xml >/dev/null 2>&1 && adb shell cat /data/local/tmp/ui-driving.xml > "$out/ui-driving.xml"
 adb shell dumpsys gfxinfo "$pkg" reset >/dev/null
 
 # --- the drive ----------------------------------------------------------------------------------------------------

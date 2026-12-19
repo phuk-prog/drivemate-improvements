@@ -187,6 +187,29 @@ def ranking(emu):
     return md + [""]
 
 
+def screen(d, density=2.625):
+    """Touch targets and text lines on the driving screen, in dp, from the drive's layout dump (Pixel 6: 420 dpi)."""
+    import re
+    p = os.path.join(d, "ui-driving.xml")
+    if not os.path.exists(p):
+        return None
+    xml = open(p, errors="replace").read()
+    boxes = []
+    for m in re.finditer(r'<node ([^>]*)>', xml):
+        attrs = m.group(1)
+        b = re.search(r'bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', attrs)
+        if not b:
+            continue
+        x1, y1, x2, y2 = map(int, b.groups())
+        w, h = (x2 - x1) / density, (y2 - y1) / density
+        boxes.append({"click": 'clickable="true"' in attrs, "text": bool(re.search(r' text="[^"]+"', attrs)), "w": w, "h": h})
+    targets = [min(b["w"], b["h"]) for b in boxes if b["click"] and b["w"] > 0 and b["h"] > 0]
+    texts = [b["h"] for b in boxes if b["text"] and b["h"] > 0]
+    return {"targets": len(targets), "smallest_target_dp": round(min(targets)) if targets else None,
+            "under_48dp": sum(t < 48 for t in targets), "under_76dp": sum(t < 76 for t in targets),
+            "texts": len(texts), "smallest_text_dp": round(min(texts)) if texts else None}
+
+
 def fmt(v, unit=""):
     return "not measured" if v is None else f"{v}{unit}"
 
@@ -250,22 +273,30 @@ def main():
             "traces": load(d, "traces.json"), "engine_builds": load(d, "engine_builds.json")}
     json.dump(card, open(os.path.join(out, "scorecard.json"), "w"), indent=1)
 
-    md = ["# DriveMate scorecard", ""]
-    if route_res:
-        md += ["## Routing: 1,000 UK journeys", "",
-               "| Engine | Routed | Median time per route | Same route as DriveMate | DriveMate distance within 2% |",
-               "| --- | --- | --- | --- | --- |",
-               f"| DriveMate (phone memory, 192 MB) | {route_res['drivemate']['routed_pct']}% | {fmt(route_res['drivemate']['median_ms'], ' ms')} | | |"]
-        for e in ENGINES:
-            if e in route_res:
-                x = route_res[e]
-                md.append(f"| {e} (server) | {x['routed_pct']}% | {fmt(x['median_ms'], ' ms')} | {x['drivemate_same_route_pct']}% | {x['drivemate_distance_within_2pct']}% |")
-        agree = [f"{k.replace('_same_route_pct', '').replace('_vs_', ' and ')}: {v}%" for k, v in route_res.items() if k.endswith("_same_route_pct") and "_vs_" in k]
-        md += ["", "How often the comparison engines pick the same route as each other: " + ("; ".join(agree) or "not measured") + ".",
-               f"Journeys where all comparison engines agree and DriveMate differs: **{route_res['drivemate_outliers']}** (listed worst first in fixes.md).", ""]
+    emu = card["emulator"] or {}
+    mine = {v.get("trace"): v for v in emu.values() if v.get("app") == "drivemate"}
+    card["screen"] = screen(d)
+    md = ["# DriveMate scorecard", "", "Answers to the questions a driver asks, most important first.", ""]
+
+    md += ["## 1. Does it stay open?", ""]
+    if mine:
+        md += ["| Trace | Driven | Closed | Crashes | Memory at most |", "| --- | --- | --- | --- | --- |"]
+        md += [f"| {t} | {fmt(v.get('seconds_played'), ' s')} | {'yes' if v.get('closed') else 'no'} | {fmt(v.get('fatal_exceptions'))} | {fmt(v.get('pss_max_mb'), ' MB')} |"
+               for t, v in sorted(mine.items())]
+    else:
+        md += ["Not driven in this run: no app code changed."]
+    md.append("")
+
+    md += ["## 2. Does it know where I am?", "", "Share of fixes where the car is shown within 7 m of where it really was.", "",
+           "| Trace | Valhalla (reference) | DriveMate |", "| --- | --- | --- |"]
+    vm = (card["matching"] or {}).get("valhalla") or {}
+    for name in sorted(set(vm) | set(mine)):
+        md.append(f"| {name} | {fmt((vm.get(name) or {}).get('placed_pct'), '%')} | {fmt(((mine.get(name) or {}).get('drive') or {}).get('placed_pct'), '%')} |")
+    md.append("")
+
+    md += ["## 3. Does it tell me what to do?", ""]
     if card["guidance"]:
-        md += ["## Guidance: test routes", "",
-               "| Route | Engine | Distance | Same road as DriveMate | Turns | Roundabout exits | Turns DriveMate missed | Extra turns in DriveMate |",
+        md += ["| Route | Engine | Distance | Same road as DriveMate | Turns | Roundabout exits | Turns DriveMate missed | Extra turns in DriveMate |",
                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
         for rid, row in card["guidance"].items():
             dmr = row["drivemate"]
@@ -274,25 +305,47 @@ def main():
                 if e in row:
                     x = row[e]
                     md.append(f"| | {e} | {x['distance_m']} m | {round(100 * x['same_route'])}% | {x['turns']} | {x['roundabout_exits']} | {x['missed_by_drivemate']} | {x['extra_in_drivemate']} |")
-        md.append("")
-    if card["matching"]:
-        md += ["## Position: car placed within 7 m of the true position", "", "| Trace | Valhalla | DriveMate |", "| --- | --- | --- |"]
-        dmm = card["matching"].get("drivemate") or {}
-        for name, v in card["matching"]["valhalla"].items():
-            md.append(f"| {name} | {v['placed_pct']}% | {fmt((dmm.get(name) or {}).get('placed_pct'), '%')} |")
-        md.append("")
-    if card["emulator"]:
-        md += ["## Emulator replays", "",
-               "| App | Trace | Cold start | Closed | Memory max | CPU per hour | Janky UI frames | Car placed within 7 m | Reroute | Prompts |",
-               "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
-        for k, v in card["emulator"].items():
-            dr = v.get("drive") or {}
-            md.append(f"| {v.get('app')} | {v.get('trace')} | {fmt(v.get('cold_start_ms'), ' ms')} | {'yes' if v.get('closed') else 'no'} | "
-                      f"{fmt(v.get('pss_max_mb'), ' MB')} | {fmt(v.get('cpu_s_per_hour'), ' s')} | {fmt(v.get('ui_janky_pct'), '%')} | "
-                      f"{fmt(dr.get('placed_pct'), '%')} | {fmt(dr.get('reroute_s'), ' s')} | {fmt(dr.get('prompt_count'))} |")
-        md.append("")
+    spoken = [(t, p) for t, v in sorted(mine.items()) for p in ((v.get("drive") or {}).get("prompts") or []) if p.get("metres_before") is not None]
+    if spoken:
+        md += ["", "Spoken prompts on the drives (distance to the manoeuvre when spoken):", ""]
+        md += [f"- {t}: {p['metres_before']} m, \"{p['text'][:80]}\"" for t, p in spoken[:40]]
+    md.append("")
+
+    md += ["## 4. Does it recover when I go wrong?", ""]
+    wrong = {t: v for t, v in mine.items() if "wrong" in t}
+    md += [f"- {t}: " + ("rerouted in " + fmt((v.get('drive') or {}).get('reroute_s'), ' s') if (v.get('drive') or {}).get('rerouted') else "did not reroute") for t, v in sorted(wrong.items())] or ["Not driven in this run."]
+    md.append("")
+
+    md += ["## 5. Does it take a sensible route?", ""]
+    if route_res:
+        md += ["| Engine | Routed | Median time per route | Same route as DriveMate | DriveMate distance within 2% |",
+               "| --- | --- | --- | --- | --- |",
+               f"| DriveMate (phone memory, 192 MB) | {route_res['drivemate']['routed_pct']}% | {fmt(route_res['drivemate']['median_ms'], ' ms')} | | |"]
+        for e in ENGINES:
+            if e in route_res:
+                x = route_res[e]
+                md.append(f"| {e} (server) | {x['routed_pct']}% | {fmt(x['median_ms'], ' ms')} | {x['drivemate_same_route_pct']}% | {x['drivemate_distance_within_2pct']}% |")
+        agree = [f"{k.replace('_same_route_pct', '').replace('_vs_', ' and ')}: {v}%" for k, v in route_res.items() if k.endswith("_same_route_pct") and "_vs_" in k]
+        md += ["", "How often the comparison engines pick the same route as each other: " + ("; ".join(agree) or "not measured") + ".",
+               f"Journeys where all comparison engines agree and DriveMate differs: **{route_res['drivemate_outliers']}** (listed worst first in fixes.md)."]
     else:
-        md += ["## Emulator replays", "", "Not run: no app code changed.", ""]
+        md += ["Not measured in this run."]
+    md.append("")
+
+    md += ["## 6. Is it easy to read at a glance?", ""]
+    sc = card["screen"]
+    md += ([f"- Touch targets on the driving screen: {sc['targets']}; smallest {sc['smallest_target_dp']} dp; under 48 dp: {sc['under_48dp']}; under 76 dp (car screen rule): {sc['under_76dp']}.",
+            f"- Text on the driving screen: {sc['texts']} items; shortest line {sc['smallest_text_dp']} dp tall."] if sc else ["Not measured in this run."])
+    md.append("")
+
+    md += ["## 7. Is it smooth, light and quick to start?", ""]
+    if emu:
+        md += ["| App | Trace | Cold start | CPU per hour | Janky UI frames |", "| --- | --- | --- | --- | --- |"]
+        md += [f"| {v.get('app')} | {v.get('trace')} | {fmt(v.get('cold_start_ms'), ' ms')} | {fmt(v.get('cpu_s_per_hour'), ' s')} | {fmt(v.get('ui_janky_pct'), '%')} |"
+               for k, v in sorted(emu.items())]
+    else:
+        md += ["Not measured in this run."]
+    md.append("")
     md += ranking(card.get("emulator") or {})
     open(os.path.join(out, "scorecard.md"), "w").write("\n".join(md))
 

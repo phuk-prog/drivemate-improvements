@@ -1,10 +1,14 @@
 name: Scorecard
 
-# DriveMate's quick self-test, on every change. DriveMate's routes and turn instructions run on plain Java and are
-# scored against the saved answers of OSRM, GraphHopper and Valhalla (tools/scorecard/reference/, built by the
-# Scorecard reference workflow only when the map changes). When app code changed, one short emulator drive of the
-# city route with a wrong turn checks closes, memory, car position, rerouting and spoken prompts.
-# The gate fails if any score is worse than its floor in tools/scorecard/floors.json.
+# DriveMate's self-test, organised as the questions a driver asks and run in dependency order:
+#   prepare ──┬── route     "Does it take a sensible route?"   plain Java, against saved engine answers
+#             ├── guidance  "Does it tell me what to do?"      plain Java, against saved engine answers
+#             └── apk ── drive (one job per trace, side by side): "Does it stay open? Does it know where I am?
+#                        Does it speak in time? Does it recover when I go wrong? Is it easy to read, smooth, quick?"
+#   score: waits for all, reports in driver order, ranks DriveMate against the comparison apps, gates on floors.
+# Checks with no arrow between them run at the same time. Quick mode drives one city trace, only when app code
+# changed; deep mode (run by hand) drives every test route in full. Comparison answers come from
+# tools/scorecard/reference/ (Scorecard reference workflow, rebuilt only when the map changes).
 on:
   workflow_dispatch:
     inputs:
@@ -28,71 +32,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  quick:
+  prepare:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
-      app_changed: ${{ steps.changes.outputs.app_changed }}
-      has_reference: ${{ steps.ref.outputs.has_reference }}
-      traces: ${{ steps.changes.outputs.traces }}
+      has_reference: ${{ steps.plan.outputs.has_reference }}
+      drive: ${{ steps.plan.outputs.drive }}
+      traces: ${{ steps.plan.outputs.traces }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
           fetch-depth: 0
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - name: Did app code change?
-        id: changes
+      - name: What to check
+        id: plan
         run: |
-          if [ "${{ github.event_name }}" = workflow_dispatch ]; then changed=yes
+          ref=$(ls tools/scorecard/reference/*.json.gz 2>/dev/null | sort | tail -1 || true)
+          if [ -n "$ref" ]; then echo "has_reference=yes" >> "$GITHUB_OUTPUT"
+          else echo "has_reference=no" >> "$GITHUB_OUTPUT"; echo "No reference file yet: the Scorecard reference workflow builds it." >> "$GITHUB_STEP_SUMMARY"; fi
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then drive=yes
           elif [ "${{ github.event_name }}" = pull_request ]; then
-            git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^app/src/main/' && changed=yes || changed=no
+            git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^app/src/main/' && drive=yes || drive=no
           else
-            git diff --name-only HEAD~1 HEAD | grep -q '^app/src/main/' && changed=yes || changed=no
+            git diff --name-only HEAD~1 HEAD | grep -q '^app/src/main/' && drive=yes || drive=no
           fi
-          echo "app_changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          echo "drive=$drive" | tee -a "$GITHUB_OUTPUT"
           if [ "${{ inputs.depth }}" = deep ]; then
             traces=$(python3 -c "import json;r=[t['id'] for t in json.load(open('tools/scorecard/test_routes.json'))['routes']];print(json.dumps([f'{i}-{v}' for i in r for v in ('clean','wrong1','wrong2')]))")
           else traces='["city-wrong1"]'; fi
           echo "traces=$traces" | tee -a "$GITHUB_OUTPUT"
-      - name: Saved comparison answers
-        id: ref
-        run: |
-          ref=$(ls tools/scorecard/reference/*.json.gz 2>/dev/null | sort | tail -1 || true)
-          if [ -z "$ref" ]; then
-            echo "No reference file yet: the Scorecard reference workflow builds it." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "has_reference=no" >> "$GITHUB_OUTPUT"; exit 0
-          fi
-          echo "has_reference=yes" >> "$GITHUB_OUTPUT"
-          pip install -q shapely numpy
-          python3 tools/scorecard/reference.py unpack "$ref" in
-          python3 tools/scorecard/fetch_core.py core
-      - name: DriveMate routes (phone memory) and turn-by-turn steps
-        if: steps.ref.outputs.has_reference == 'yes'
-        run: |
-          set -o pipefail
-          CORE_HEAP=192m bash tools/routing_core/run.sh core/uk.dmcore in/pairs.json in/drivemate_journeys.json
-          bash tools/scorecard/run_drivemate.sh core/uk.dmcore core/uk.dmcore.ways tools/scorecard/test_routes.json in/drivemate_steps.json
-          rm -rf core
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        if: steps.ref.outputs.has_reference == 'yes'
-        with:
-          name: sc-quick
-          path: in/
-          retention-days: 7
 
-  drive:
-    needs: quick
-    if: (needs.quick.outputs.app_changed == 'yes' || inputs.depth == 'deep') && needs.quick.outputs.has_reference == 'yes'
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        trace: ${{ fromJSON(needs.quick.outputs.traces) }}
+  route:
+    name: Does it take a sensible route?
+    needs: prepare
+    if: needs.prepare.outputs.has_reference == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -101,12 +76,86 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Debug APK, routing core and the city trace
+      - name: The 1,000 journeys at phone memory (192 MB)
         run: |
-          ./gradlew --no-daemon -q :app:assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
+          set -o pipefail
+          python3 tools/scorecard/reference.py unpack "$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)" ref
           python3 tools/scorecard/fetch_core.py core
-          ref=$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)
-          python3 tools/scorecard/reference.py unpack "$ref" ref
+          mkdir -p out
+          CORE_HEAP=192m bash tools/routing_core/run.sh core/uk.dmcore ref/pairs.json out/drivemate_journeys.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sc-route
+          path: out/
+          retention-days: 7
+
+  guidance:
+    name: Does it tell me what to do?
+    needs: prepare
+    if: needs.prepare.outputs.has_reference == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Turn-by-turn steps on the five test routes
+        run: |
+          python3 tools/scorecard/fetch_core.py core
+          mkdir -p out
+          bash tools/scorecard/run_drivemate.sh core/uk.dmcore core/uk.dmcore.ways tools/scorecard/test_routes.json out/drivemate_steps.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sc-guidance
+          path: out/
+          retention-days: 7
+
+  apk:
+    needs: prepare
+    if: (needs.prepare.outputs.drive == 'yes' || inputs.depth == 'deep') && needs.prepare.outputs.has_reference == 'yes'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Debug APK
+        run: ./gradlew --no-daemon -q :app:assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: sc-apk
+          path: drivemate.apk
+          retention-days: 2
+
+  drive:
+    name: Drive ${{ matrix.trace }}
+    needs: [prepare, apk]
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        trace: ${{ fromJSON(needs.prepare.outputs.traces) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: sc-apk
+          path: .
+      - name: Routing core and the trace
+        run: |
+          python3 tools/scorecard/fetch_core.py core
+          python3 tools/scorecard/reference.py unpack "$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)" ref
       - name: Enable KVM for the emulator
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -138,12 +187,12 @@ jobs:
             emu-out/drive-trace.csv
             emu-out/start.txt
             emu-out/app-files.txt
-            emu-out/ui.xml
+            emu-out/ui*.xml
           retention-days: 7
 
   score:
-    needs: [quick, drive]
-    if: always() && needs.quick.result == 'success' && needs.quick.outputs.has_reference == 'yes'
+    needs: [prepare, route, guidance, drive]
+    if: always() && needs.prepare.outputs.has_reference == 'yes'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -151,20 +200,17 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: sc-quick
-          path: in
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        if: needs.drive.result != 'skipped'
         continue-on-error: true
         with:
-          pattern: sc-drive-*
-          path: drive
-      - name: Score and gate
+          pattern: sc-*
+          path: parts
+      - name: Score in driver order and gate
         run: |
           pip install -q shapely numpy
-          mkdir -p in/emulator
-          find drive -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; 2>/dev/null || true
+          python3 tools/scorecard/reference.py unpack "$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)" in
+          cp parts/sc-route/*.json parts/sc-guidance/*.json in/ 2>/dev/null || true
+          find parts -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; 2>/dev/null || true
+          find parts -path '*sc-drive-*' -name 'ui-driving.xml' | head -1 | xargs -r -I{} cp {} in/ui-driving.xml
           set +e
           python3 tools/scorecard/score.py in scorecard tools/scorecard/floors.json
           status=$?
