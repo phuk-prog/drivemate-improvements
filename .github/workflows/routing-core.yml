@@ -1,0 +1,90 @@
+name: Routing core build
+
+# Rebuilds DriveMate's UK long-distance routing core from the pinned map copy and builder
+# (tools/routing_core/snapshot.json), checks it, and routes repeatable journeys at phone memory.
+# Compares the files with the published release so any format change is measured against it.
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/routing-core]
+    paths:
+      - 'tools/routing_core/**'
+      - 'app/src/main/java/com/drivemate/app/DmCoreEngine.java'
+      - '.github/workflows/routing-core.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routing-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Free disk, add swap, install map tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /mnt/uk-swap && sudo chmod 600 /mnt/uk-swap && sudo mkswap /mnt/uk-swap && sudo swapon /mnt/uk-swap
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool libsqlite3-dev
+          pip install -q osmium==4.3.2
+          lscpu | grep 'Model name'; free -g; df -h /
+      - name: Fetch the pinned UK map copy and its builder
+        run: |
+          bash tools/routing_core/roads.sh
+          repo=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['builder_repository'])")
+          ref=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['builder_ref'])")
+          git init -q map-builder && git -C map-builder fetch -q --depth 1 "https://github.com/$repo" "$ref"
+          git -C map-builder checkout -q FETCH_HEAD
+          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
+      - name: Build the core
+        run: |
+          set -o pipefail
+          mkdir -p out
+          g++ -std=c++17 -O3 -march=native tools/routing_core/build_core.cpp -lsqlite3 -o build_core
+          python3 tools/routing_core/export.py data/roads.osm.pbf map-builder data/core.sqlite
+          /usr/bin/time -v ./build_core data/core.sqlite data/uk.dmcore 2>&1 | tee out/build.txt
+          rm data/core.sqlite
+          ls -l data/uk.dmcore* | tee out/sizes.txt
+          sha256sum data/uk.dmcore data/uk.dmcore.ways | tee out/sha256.txt
+      - name: Compare with the published core (release 5)
+        run: |
+          curl -sfL -o out/published.json https://github.com/phuk-prog/Drivemate-map/releases/download/routing-core-5-20261202T105716Z-7d3fb1d7c0d7/routing-core.json
+          python3 - <<'PY' | tee out/compare.txt
+          import json, hashlib, os
+          pub = {f["name"]: f for f in json.load(open("out/published.json"))["files"]}
+          for name in ("uk.dmcore", "uk.dmcore.ways"):
+              path = "data/" + name
+              h = hashlib.sha256()
+              with open(path, "rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 24), b""):
+                      h.update(chunk)
+              p = pub[name]
+              print(f"{name}: built {os.path.getsize(path)} bytes sha {h.hexdigest()[:16]} | published {p['bytes']} bytes sha {p['sha256'][:16]} | identical={h.hexdigest()==p['sha256']}")
+          PY
+          cat out/compare.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: The hierarchy gives the same answer as a plain search
+        run: |
+          python3 -c 'import json;p=json.load(open("data/pairs.json"));json.dump([x for x in p if x["band"]=="short"][:100]+[x for x in p if x["band"]=="medium"][:25],open("data/check.json","w"))'
+          CORE_HEAP=6g bash tools/routing_core/run.sh data/uk.dmcore data/check.json check | tee out/check.txt
+          grep -q 'mismatches 0' out/check.txt
+      - name: Route the journeys at phone memory (192 MB)
+        run: |
+          set -o pipefail
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk.dmcore data/pairs.json out/routes.json | tee out/routes.txt
+          tail -5 out/routes.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: routing-core
+          path: out/
+          if-no-files-found: warn

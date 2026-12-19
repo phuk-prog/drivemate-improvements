@@ -1,0 +1,15 @@
+{
+ "source_tag": "uk-map-20261202T105716Z-7d3fb1d7c0d7",
+ "source_sha256": "7d3fb1d7c0d7f58c9037af88825484e4cbf3fc41589ccdada185501617a75722",
+ "builder_repository": "phuk-prog/Drivemate-map",
+ "builder_ref": "0f5ad48738c37a0d9449e4f20b6b9ff6135a3ec9",
+ "reuse": {
+  "run": "49025775773",
+  "source_sha256": "7d3fb1d7c0d7f58c9037af88825484e4cbf3fc41589ccdada185501617a75722",
+  "builder_ref": "0f5ad48738c37a0d9449e4f20b6b9ff6135a3ec9"
+ },
+ "known_failures": {
+  "uk-13-08-3": "one map tile east of Coventry is bigger than the app can read"
+ },
+ "packs_run": "49025775773"
+}
