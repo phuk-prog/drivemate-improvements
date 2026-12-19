@@ -212,6 +212,9 @@ jobs:
             emu-out/fatal.txt
             emu-out/gfxinfo.txt
             emu-out/meminfo-end.txt
+            emu-out/fatal-trace.txt
+            emu-out/deaths.txt
+            emu-out/histogram.txt
           retention-days: 7
 
   score:
