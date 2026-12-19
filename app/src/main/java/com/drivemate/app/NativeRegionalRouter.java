@@ -116,7 +116,14 @@ final class NativeRegionalRouter {
         }
     }
     RoadContext roadContext(GeoMath.Point p)throws Exception{
-        DmUnifiedRegion region=new NativeRegionPacks(app).select(p,null);
+        DmUnifiedRegion region;
+        try{region=new NativeRegionPacks(app).select(p,null);}
+        catch(Exception noPack){
+            // No road pack here: the routing core (if installed) gives the same road context.
+            CoreRouter core=CoreRouter.installed(app);
+            if(core==null)throw noPack;
+            return core.roadContext(p);
+        }
         double[] regionBounds=region.regionBounds;
         double[] bounds=DmUnifiedRegion.localBounds(p,regionBounds);
         List<JSONArray> features=region.engine.boundedFeatures(region.engine.keys(),bounds,Collections.emptySet(),Collections.emptySet(),false,6000,100000);

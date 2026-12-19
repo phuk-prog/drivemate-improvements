@@ -166,6 +166,56 @@ public final class DmCoreEngine {
         Snap(int state, int k, double metres, double done) { this.state = state; this.k = k; this.metres = metres; this.done = done; }
     }
 
+    /** One road segment (between junctions) from the core: its way and, per point, latitude/longitude e6 and node id. */
+    static final class Road {
+        final long way; final int[] lat, lon; final long[] nodes;
+        /** Whether a car may drive the segment in its stored point order (forward) and against it (back). */
+        final boolean forward, back;
+        Road(long way, int[] lat, int[] lon, long[] nodes, boolean forward, boolean back) {
+            this.way = way; this.lat = lat; this.lon = lon; this.nodes = nodes; this.forward = forward; this.back = back;
+        }
+        Road reversed() {
+            int n = nodes.length;
+            int[] la = new int[n], lo = new int[n];
+            long[] ids = new long[n];
+            for (int k = 0; k < n; k++) { la[k] = lat[n - 1 - k]; lo[k] = lon[n - 1 - k]; ids[k] = nodes[n - 1 - k]; }
+            return new Road(way, la, lo, ids, back, forward);
+        }
+        boolean twoWay() { return forward && back; }
+    }
+
+    /**
+     * Road segments with at least one point inside the box {west, south, east, north}, in the way's own point order,
+     * for free-drive road context when no road pack covers the area. At most {@code max} segments.
+     */
+    List<Road> roadsIn(double[] box, int max) throws IOException {
+        long y0 = (Math.round(box[1] * 1e6) + 90_000_000L) / cellSize - 1, y1 = (Math.round(box[3] * 1e6) + 90_000_000L) / cellSize + 1;
+        long x0 = (Math.round(box[0] * 1e6) + 180_000_000L) / cellSize - 1, x1 = (Math.round(box[2] * 1e6) + 180_000_000L) / cellSize + 1;
+        int west = (int) Math.round(box[0] * 1e6), south = (int) Math.round(box[1] * 1e6), east = (int) Math.round(box[2] * 1e6), north = (int) Math.round(box[3] * 1e6);
+        Set<Integer> seen = new HashSet<>();
+        List<Road> out = new ArrayList<>();
+        for (long cy = y0; cy <= y1; cy++) for (long cx = x0; cx <= x1; cx++) {
+            int c = cell(cy << 32 | cx);
+            if (c < 0) continue;
+            for (int i = cellFirst.getInt(c * 4), end = cellFirst.getInt(c * 4 + 4); i < end; i++) {
+                int segment = cellSegments.getInt(i * 4);
+                if (!seen.add(segment)) continue;
+                int n = length(segment), first = firstPoint(segment);
+                int[] la = new int[n], lo = new int[n];
+                long[] ids = new long[n];
+                boolean inside = false;
+                for (int k = 0; k < n; k++) {
+                    la[k] = pointLat(first + k); lo[k] = pointLon(first + k); ids[k] = nodeId(first + k);
+                    if (la[k] >= south && la[k] <= north && lo[k] >= west && lo[k] <= east) inside = true;
+                }
+                if (!inside) continue;
+                if (out.size() >= max) throw new IOException("Too many roads in the area");
+                out.add(new Road(way(segment), la, lo, ids, open(segment * 2), open(segment * 2 + 1)));
+            }
+        }
+        return out;
+    }
+
     private int cell(long key) {
         int lo = 0, hi = cellCount - 1;
         while (lo <= hi) {

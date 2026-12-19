@@ -141,6 +141,9 @@ final class CoreRouter {
     }
 
     /** Cameras, crossings and traffic calming on the route itself. Warnings are extra: a fault here keeps the route. */
+    /** Free-drive road context from the core, for places no road pack covers. */
+    NativeRegionalRouter.RoadContext roadContext(GeoMath.Point p) throws Exception { return CoreRoadContext.build(engine, ways, p); }
+
     private NativeRouteIntelligence.Result roadside(DmCoreEngine.Route path) {
         try {
             JSONArray rows = new JSONArray();
