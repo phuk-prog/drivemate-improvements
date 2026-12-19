@@ -117,7 +117,9 @@ final class NativeTileSource implements AutoCloseable {
         final String meshKey;
         TileGroup(List<NativeMapScene.Shape> shapes,byte[] raw,int z,int x,int y){
             this.shapes=Collections.unmodifiableList(shapes);
-            this.meshKey=GpuMeshDiskCache.key(raw,z,x,y);
+            String key=GpuMeshDiskCache.key(raw,z,x,y);
+            // Interned: the GPU caches use it as the tile's identity, so they never need to keep the shapes.
+            this.meshKey=key==null?null:key.intern();
         }
         @Override public NativeMapScene.Shape get(int i){return shapes.get(i);}
         @Override public int size(){return shapes.size();}
