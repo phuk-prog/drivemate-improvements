@@ -320,6 +320,8 @@ def main(pbf, map_repo, out, extras=None):
             builder.way(w.id, tags, refs)
             if builder.stats["ways"] == before:
                 return
+            if tags.get("route") != "ferry" and roads.direction(tags) == "R":
+                reverse_ways.append(w.id)   # one-way against the drawing order (oneway=-1): build_core needs to know
             highway = tags.get("highway")
             if highway is None:
                 ferry_times.append((w.id, ferry_factor(tags, refs)))
@@ -374,6 +376,7 @@ def main(pbf, map_repo, out, extras=None):
                 yield tags, [m for m in (f, t) if m] + via
 
     rings, road_numbers = {}, {}   # roundabouts (1), slip roads (2) and road numbers, for the rules about turning round
+    reverse_ways = []              # ways drawn against their one-way direction (oneway=-1)
     Reader().apply_file(pbf, locations=True, idx="flex_mem")
     if extras:
         # Places and enforcement relations from their own extract, so the routing input stays the original roads.
@@ -393,6 +396,9 @@ def main(pbf, map_repo, out, extras=None):
         places[before_places:] = [p for p in places[before_places:] if (p[0], p[1], p[2]) not in seen_places]
         enforcement[before_relations:] = [e for e in enforcement[before_relations:] if e[0] not in seen_relations]
     builder.flush()
+    # build_core reads this to keep each road's mapped order (format 4); without the table the order is not known.
+    builder.db.execute("CREATE TABLE reverse_ways(way INTEGER PRIMARY KEY)")
+    builder.db.executemany("INSERT OR IGNORE INTO reverse_ways VALUES (?)", [(w,) for w in reverse_ways])
     builder.db.execute("CREATE TABLE ferry(way INTEGER PRIMARY KEY, factor REAL)")
     builder.db.executemany("INSERT OR IGNORE INTO ferry VALUES (?,?)", ferry_times)
     builder.db.execute("UPDATE edges SET seconds = seconds * (SELECT factor FROM ferry WHERE ferry.way = edges.way) "

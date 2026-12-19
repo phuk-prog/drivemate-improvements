@@ -44,8 +44,9 @@ static int64_t I(sqlite3_stmt *q, int i) { return sqlite3_column_int64(q, i); }
 static double D(sqlite3_stmt *q, int i) { return sqlite3_column_double(q, i); }
 
 struct Info { uint8_t avoid; float slow, factor; };
-struct Link { uint32_t u, v, way; float metres, real, cost; uint8_t dirs; };   // dirs: 1 u->v, 2 v->u
-struct Chain { uint32_t geom, n, way; uint32_t cost, real; uint8_t dirs, avoid; };
+// dirs: 1 u->v, 2 v->u. mapUV: the way's mapped node order runs u->v (1), v->u (0); 2 if not known.
+struct Link { uint32_t u, v, way; float metres, real, cost; uint8_t dirs, mapUV; };
+struct Chain { uint32_t geom, n, way; uint32_t cost, real; uint8_t dirs, avoid, against; };   // against: stored order runs against the way's mapped order
 struct Rule { uint32_t from, to; uint8_t policy; };
 struct Arc { uint32_t to, w; int32_t mid; uint8_t flags; };
 
@@ -224,7 +225,27 @@ int main(int argc, char **argv) {
     auto sameRoad = [&](uint32_t a, uint32_t b) {
         return (wayName[a] && wayName[a] == wayName[b]) || (wayRef[a] && wayRef[a] == wayRef[b]);
     };
-    rows("SELECT src,dst,way,metres,seconds,name FROM edges", [&](sqlite3_stmt *q) {
+    // Which way a link runs on the map. The map builder writes a two-way piece as the mapped-order edge then its
+    // reverse (consecutive ids), and a one-way piece as one edge: in mapped order, unless the way is oneway=-1
+    // (listed in reverse_ways by export.py). Without that table the order is not known.
+    std::unordered_set<int64_t> reverseWay;
+    bool mapOrderKnown = false;
+    {
+        sqlite3_stmt *t = nullptr;
+        if (sqlite3_prepare_v2(db, "SELECT way FROM reverse_ways", -1, &t, nullptr) == SQLITE_OK) {
+            mapOrderKnown = true;
+            while (sqlite3_step(t) == SQLITE_ROW) reverseWay.insert(sqlite3_column_int64(t, 0));
+        }
+        sqlite3_finalize(t);
+    }
+    say(std::string("mapped road order ") + (mapOrderKnown ? "known" : "not known (no reverse_ways table)"));
+    int64_t prevId = -2, prevSrc = -1, prevDst = -1, prevWay = -1;
+    rows("SELECT src,dst,way,metres,seconds,name,id FROM edges ORDER BY id", [&](sqlite3_stmt *q) {
+        int64_t id = I(q, 6), osmSrc = I(q, 0), osmDst = I(q, 1), osmWay = I(q, 2);
+        // The second of a mirrored pair runs against the map; a lone edge runs with it unless its way is reversed.
+        bool mirror = id == prevId + 1 && osmSrc == prevDst && osmDst == prevSrc && osmWay == prevWay;
+        bool withMap = mirror ? false : !reverseWay.count(osmWay);
+        prevId = id; prevSrc = osmSrc; prevDst = osmDst; prevWay = osmWay;
         auto w = wayIndex.find(I(q, 2));
         if (w == wayIndex.end()) return;
         uint32_t s = nodeIndex(I(q, 0)), d = nodeIndex(I(q, 1));
@@ -236,14 +257,20 @@ int main(int argc, char **argv) {
         double cost = sec;
         if (in.slow > 0) cost = std::max(cost, m * 3.6 / in.slow);
         cost *= in.factor;
-        links.push_back({std::min(s, d), std::max(s, d), w->second, (float)m, (float)sec, (float)cost, (uint8_t)(s < d ? 1 : 2)});
+        // The map runs src->dst for a with-map edge, dst->src otherwise; in (u, v) terms that is u->v when...
+        bool mapSrcToDst = withMap;
+        uint8_t mapUV = !mapOrderKnown ? 2 : (uint8_t)((s < d) == mapSrcToDst ? 1 : 0);
+        links.push_back({std::min(s, d), std::max(s, d), w->second, (float)m, (float)sec, (float)cost, (uint8_t)(s < d ? 1 : 2), mapUV});
     });
     std::sort(links.begin(), links.end(), [](const Link &a, const Link &b) {
         return a.u != b.u ? a.u < b.u : a.v != b.v ? a.v < b.v : a.way < b.way; });
     {
         size_t k = 0;
         for (size_t j = 0; j < links.size(); j++) {
-            if (k && links[k - 1].u == links[j].u && links[k - 1].v == links[j].v && links[k - 1].way == links[j].way) links[k - 1].dirs |= links[j].dirs;
+            if (k && links[k - 1].u == links[j].u && links[k - 1].v == links[j].v && links[k - 1].way == links[j].way) {
+                links[k - 1].dirs |= links[j].dirs;
+                if (links[k - 1].mapUV == 2) links[k - 1].mapUV = links[j].mapUV;
+            }
             else links[k++] = links[j];
         }
         links.resize(k);
@@ -313,6 +340,8 @@ int main(int argc, char **argv) {
     auto walk = [&](uint32_t start, uint32_t link) {
         Chain c;
         c.geom = geom.size(); c.way = links[link].way; c.dirs = forwardFrom(link, start);
+        // Stored from start: against the map when the first link's mapped order runs towards start.
+        c.against = links[link].mapUV == 2 ? 0 : (uint8_t)((links[link].u == start) != (links[link].mapUV == 1));
         c.avoid = wayInfo[c.way].avoid;
         double cost = 0, real = 0;
         uint32_t v = start;
@@ -724,13 +753,15 @@ int main(int argc, char **argv) {
     say(std::string("format ") + (packed ? "DMCORE04 (12-byte arcs and points)" : "DMCORE03 (16-byte arcs and points)"));
     fwrite(packed ? "DMCORE04" : "DMCORE03", 1, 8, o);
     u32(nc); u32(geom.size()); u32(wayId.size()); u32(nf); u32(nb); u32(cellKey.size()); u32(cellSeg.size()); u32(CELL); u32(nx);
-    if (packed) { u32((uint32_t)baseLat); u32((uint32_t)baseLon); }
+    // Format 4 header extras: base latitude/longitude, then flags (bit 0: segment bit 2 marks stored order against
+    // the way's mapped order).
+    if (packed) { u32((uint32_t)baseLat); u32((uint32_t)baseLon); u32(mapOrderKnown ? 1u : 0u); }
     // segment table, 20 bytes each
     uint32_t at = 0;
     for (size_t i = 0; i < nc; i++) {
         const Chain &c = chains[sorted[i]];
         u32(at); u32(c.way); u32(c.cost); u32(c.real);
-        u32((uint32_t)c.dirs | ((uint32_t)c.avoid << 8));
+        u32((uint32_t)c.dirs | (packed && c.against ? 4u : 0u) | ((uint32_t)c.avoid << 8));
         at += c.n;
     }
     u32(at); u32(0); u32(0); u32(0); u32(0);

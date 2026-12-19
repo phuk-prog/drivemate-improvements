@@ -22,6 +22,7 @@ def main(src, dst, want):
         if want == 4 and states + 1 >= 1 << 25:
             sys.exit("too many states for format 4")
         base = struct.unpack("<2i", f.read(8)) if have == 4 else None
+        flags = struct.unpack("<I", f.read(4))[0] if have == 4 else 0   # format 4: bit 0 = map order in segments
 
         def copy(n):
             while n:
@@ -65,8 +66,16 @@ def main(src, dst, want):
         o.write(("DMCORE0%d" % want).encode() + head[8:])
         if want == 4:
             o.write(struct.pack("<2i", lo_lat, lo_lon))
+            o.write(struct.pack("<I", flags))   # from format 3 the map order is not known
         f.seek(start - (seg + 1) * 20)
-        copy((seg + 1) * 20)
+        if want == 3 and flags & 1:
+            # Format 3 has no map-order bit: clear it so old readers see the same segment flags as before.
+            raw = bytearray(f.read((seg + 1) * 20))
+            for i in range(seg + 1):
+                raw[i * 20 + 16] &= 0xFB
+            o.write(bytes(raw))
+        else:
+            copy((seg + 1) * 20)
         for lat, lon, nid in points():
             if want == 3:
                 out = np.empty((len(lat), 4), dtype="<u4")

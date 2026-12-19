@@ -19,7 +19,8 @@ import java.util.*;
  * (lat, lon, node id), way ids, the segment direction each copy state stands on, strongly connected part of each state and part sizes, the two arc tables
  * (first-arc index per state, then target, ms, middle state, flags — in format 4 the middle state + 1 and the flags share
  * one int: low 25 bits and top 7 bits; format 4 also stores a base latitude and longitude after the counts and each point
- * as 24-bit offsets from it plus a 48-bit node id, 12 bytes), the moves allowed out of each state (target, search ms including the turn), and a grid
+ * as 24-bit offsets from it plus a 48-bit node id, 12 bytes, then a flags int whose bit 0 says segment-flag bit 2 marks a
+ * segment stored against its way's mapped order), the moves allowed out of each state (target, search ms including the turn), and a grid
  * of the segments near each place.
  */
 public final class DmCoreEngine {
@@ -27,6 +28,13 @@ public final class DmCoreEngine {
     /** Bytes per point: 16 in format 3 (lat, lon, node id); 12 in format 4 (24-bit offsets from a base, 48-bit id). */
     private final int pointBytes;
     private int baseLat, baseLon;
+    /** Format 4 built with the way order: segment bit 2 says the stored order runs against the way's mapped order. */
+    private boolean mapOrderKnown;
+    /** 1: the segment is stored in its way's mapped order, -1: against it, 0: not known. */
+    private int mapOrder(int segment) {
+        if (!mapOrderKnown) return 0;
+        return (segments.getInt(segment * SEGMENT + 16) & 4) != 0 ? -1 : 1;
+    }
     int pointLat(int i) {
         return pointBytes == 12 ? baseLat + (int) (points.getLong(i * pointBytes) & 0xFFFFFF) : points.getInt(i * pointBytes);
     }
@@ -99,10 +107,11 @@ public final class DmCoreEngine {
             int states = segmentCount * 2 + copyCount;
             long[] at = {44};
             if (packedArcs) {
-                ByteBuffer base = channel.map(FileChannel.MapMode.READ_ONLY, 44, 8).order(ByteOrder.LITTLE_ENDIAN);
+                ByteBuffer base = channel.map(FileChannel.MapMode.READ_ONLY, 44, 12).order(ByteOrder.LITTLE_ENDIAN);
                 baseLat = base.getInt(0);
                 baseLon = base.getInt(4);
-                at[0] = 52;
+                mapOrderKnown = (base.getInt(8) & 1) != 0;
+                at[0] = 56;
             }
             segments = map(channel, at, (segmentCount + 1L) * SEGMENT);
             points = map(channel, at, (long) pointCount * pointBytes);
@@ -171,15 +180,21 @@ public final class DmCoreEngine {
         final long way; final int[] lat, lon; final long[] nodes;
         /** Whether a car may drive the segment in its stored point order (forward) and against it (back). */
         final boolean forward, back;
+        /** 1: points are in the way's mapped order, -1: against it, 0: not known (format 3, or built without it). */
+        final int mapOrder;
         Road(long way, int[] lat, int[] lon, long[] nodes, boolean forward, boolean back) {
+            this(way, lat, lon, nodes, forward, back, 0);
+        }
+        Road(long way, int[] lat, int[] lon, long[] nodes, boolean forward, boolean back, int mapOrder) {
             this.way = way; this.lat = lat; this.lon = lon; this.nodes = nodes; this.forward = forward; this.back = back;
+            this.mapOrder = mapOrder;
         }
         Road reversed() {
             int n = nodes.length;
             int[] la = new int[n], lo = new int[n];
             long[] ids = new long[n];
             for (int k = 0; k < n; k++) { la[k] = lat[n - 1 - k]; lo[k] = lon[n - 1 - k]; ids[k] = nodes[n - 1 - k]; }
-            return new Road(way, la, lo, ids, back, forward);
+            return new Road(way, la, lo, ids, back, forward, -mapOrder);
         }
         boolean twoWay() { return forward && back; }
     }
@@ -210,7 +225,7 @@ public final class DmCoreEngine {
                 }
                 if (!inside) continue;
                 if (out.size() >= max) throw new IOException("Too many roads in the area");
-                out.add(new Road(way(segment), la, lo, ids, open(segment * 2), open(segment * 2 + 1)));
+                out.add(new Road(way(segment), la, lo, ids, open(segment * 2), open(segment * 2 + 1), mapOrder(segment)));
             }
         }
         return out;

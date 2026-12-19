@@ -84,4 +84,27 @@ public class CoreRoadContextTest {
             fail("a road used twice apart cannot be one map row");
         } catch (java.io.IOException expected) { }
     }
+
+    private static DmCoreEngine.Road mapped(long way, int order, long... nodes) {
+        int[] la = new int[nodes.length], lo = new int[nodes.length];
+        return new DmCoreEngine.Road(way, la, lo, nodes, true, true, order);
+    }
+
+    @Test public void knownMapOrderTurnsEveryRoadToTheMap() {
+        // Stored against the map: turned round, even though it is two-way.
+        DmCoreEngine.Road against = mapped(1, -1, 3, 2, 1);
+        DmCoreEngine.Road o = CoreRoadContext.orient(against, false);
+        assertArrayEquals(new long[]{1, 2, 3}, o.nodes);
+        assertEquals(1, o.mapOrder);
+        // Joined pieces keep the map order and count as such (directional tags kept).
+        List<List<DmCoreEngine.Road>> joined = CoreRoadContext.join(Arrays.asList(
+                CoreRoadContext.orient(mapped(1, 1, 1, 2, 3), false), CoreRoadContext.orient(mapped(1, -1, 5, 4, 3), false)));
+        assertEquals(1, joined.size());
+        assertArrayEquals(new long[]{1, 2, 3, 4, 5}, flat(joined.get(0)));
+        assertTrue(CoreRoadContext.inMapOrder(joined.get(0)));
+    }
+
+    @Test public void unknownMapOrderIsNotTreatedAsMapOrder() {
+        assertFalse(CoreRoadContext.inMapOrder(Arrays.asList(mapped(1, 0, 1, 2))));
+    }
 }

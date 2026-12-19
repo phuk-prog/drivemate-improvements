@@ -14,8 +14,9 @@ import java.util.Map;
  * Free-drive road context from the routing core, for places no road pack covers: the same rows the tiles give
  * (way id, tags, coordinates e7, node ids) and on-road speed cameras. The core stores a way as segments between
  * junctions; segments of one way are joined back end to start in the way's own direction, because the free-drive
- * matcher looks a road up by its id and follows its node list. One-way segments follow the way's mapped order;
- * two-way rows drop direction-dependent tags, as the core does not keep their mapped order. Cameras mapped beside the
+ * matcher looks a road up by its id and follows its node list. A core built with the way order (format 4, flag bit 0)
+ * gives every segment's mapped order, so rows follow the map exactly and keep all tags. Older cores: one-way segments
+ * follow their open direction, and two-way rows drop direction-dependent tags, as their mapped order is not known. Cameras mapped beside the
  * road (not on it) are not in the core, so only on-road cameras are given.
  */
 final class CoreRoadContext {
@@ -67,7 +68,7 @@ final class CoreRoadContext {
             // The core does not record whether a two-way segment runs with or against the way's mapped order,
             // so tags that depend on it (maxspeed:forward, lanes:backward ...) would be read the wrong way
             // round half the time. They are left out there: no limit shown is safer than the wrong one.
-            JSONObject rowTags = allOneWay(piece) ? tags : withoutDirectional(tags);
+            JSONObject rowTags = allOneWay(piece) || inMapOrder(piece) ? tags : withoutDirectional(tags);
             out.rows.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e7).put(refs));
             out.features.add(new JSONArray().put(e.getKey().longValue()).put(rowTags).put(e6).put(refs));
         }
@@ -152,6 +153,8 @@ final class CoreRoadContext {
      * segment is left as stored (join may turn it round).
      */
     static DmCoreEngine.Road orient(DmCoreEngine.Road r, boolean reverseTag) {
+        // A core built with the way order says exactly which way the map runs: use it for every segment.
+        if (r.mapOrder != 0) return r.mapOrder > 0 ? r : r.reversed();
         if (r.twoWay() || (!r.forward && !r.back)) return r;
         boolean wantForwardOpen = !reverseTag;
         return r.forward == wantForwardOpen ? r : r.reversed();
@@ -175,7 +178,7 @@ final class CoreRoadContext {
                 if (last.nodes[last.nodes.length - 1] == b.get(0).nodes[0]) {
                     a.addAll(b); pieces.remove(j); merged = true; break outer;
                 }
-                if (allTwoWay(b) && last.nodes[last.nodes.length - 1] == lastNode(b)) {
+                if (allTwoWay(b) && !inMapOrder(b) && last.nodes[last.nodes.length - 1] == lastNode(b)) {
                     a.addAll(reverse(b)); pieces.remove(j); merged = true; break outer;
                 }
             }
@@ -186,6 +189,12 @@ final class CoreRoadContext {
     private static long lastNode(List<DmCoreEngine.Road> piece) {
         DmCoreEngine.Road r = piece.get(piece.size() - 1);
         return r.nodes[r.nodes.length - 1];
+    }
+
+    /** Every segment is in its way's mapped order (a core built with the way order), so directional tags read right. */
+    static boolean inMapOrder(List<DmCoreEngine.Road> piece) {
+        for (DmCoreEngine.Road r : piece) if (r.mapOrder <= 0) return false;
+        return true;
     }
 
     private static boolean allTwoWay(List<DmCoreEngine.Road> piece) {
