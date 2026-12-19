@@ -24,6 +24,8 @@ def button(root, words, package):
         for node in root.iter("node"):
             if node.get("package") != package or node.get("enabled") == "false" or word not in labels(node):
                 continue
+            if package == PACKAGES["organicmaps"] and word == "start" and node.get("resource-id") != package + ":id/start":
+                continue  # The origin label can also be named Start.
             coords = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
             if coords:
                 l, t, r, b = map(int, coords.groups())
@@ -38,7 +40,7 @@ def action(root, app, routing):
     if any("launcher" in s and "responding" in s for s in words):
         return button(root, ["wait"], "android")
     setup = {"drivemate": [], "osmand": ["keep active", "skip download", "skip", "not now", "got it", "close"],
-             "organicmaps": ["download", "continue", "next", "got it", "close", "later"]}[app]
+             "organicmaps": ["download", "use current position", "current location", "continue", "next", "got it", "ok", "yes"]}[app]
     if routing:
         setup = ["start navigation", "start", "go", "drive", "resume navigation"] + setup
     return button(root, setup, PACKAGES[app])
@@ -76,7 +78,7 @@ def ui(out, name):
 def prepare(app, out, lat0, lon0, lat1, lon1):
     pkg = PACKAGES[app]
     uri = {"drivemate": f"geo:{lat1},{lon1}", "osmand": f"google.navigation:q={lat1},{lon1}",
-           "organicmaps": f"om://route?sll={lat0},{lon0}&saddr=Start&dll={lat1},{lon1}&daddr=End&type=vehicle"}[app]
+           "organicmaps": f"om://route?sll={lat0},{lon0}&saddr=Origin&dll={lat1},{lon1}&daddr=End&type=vehicle"}[app]
     for value in (lat0, lon0, lat1, lon1):
         if not re.fullmatch(r"-?\d+(?:\.\d+)?", value):
             raise ValueError("Invalid coordinate")
@@ -98,7 +100,7 @@ def prepare(app, out, lat0, lon0, lat1, lon1):
                 print("Active navigation confirmed", app, flush=True)
                 return
             tap = action(root, app, phase == "preview")
-            if i == 0 or tap:
+            if i == 0 or (tap and i < 8):
                 screen(out, f"{phase}-{i:02}")
                 (out / f"ui-{phase}-{i:02}.xml").write_bytes(ET.tostring(root))
             if tap:
