@@ -31,7 +31,25 @@ jobs:
       - name: Look at the missing roads
         run: |
           python3 tools/routing_core/diagnose/why_missing.py data/roads.osm.pbf data/uk.osm.pbf tools/routing_core/diagnose/missing_sample.txt | tee why.txt
-          cat why.txt >> "$GITHUB_STEP_SUMMARY"
+          tail -1 why.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Check for permanent directional and lane restrictions on the sampled roads
+        run: |
+          PYTHONPATH=tools/routing_core/diagnose python3 - <<'PY' | tee -a why.txt
+          from pathlib import Path
+          import json, re
+          from why_missing import extract, inspect
+          ids = {int(m[1]) for line in Path("why.txt").read_text().splitlines()
+                 if (m := re.match(r"^(\d+) (?:exported|excluded in export) ", line))}
+          if not ids:
+              raise ValueError("No exporter results")
+          out = Path("conditional.osm.pbf")
+          extract(Path("data/roads.osm.pbf"), ids, out)
+          for ident, (_, _, tags) in sorted(inspect(out).items()):
+              rules = {k: v for k, v in tags.items() if k.startswith(
+                  ("motorcar:", "motor_vehicle:", "vehicle:", "access:", "oneway:")) and not k.endswith(":conditional")}
+              if rules:
+                  print("Static", ident, json.dumps(rules, sort_keys=True))
+          PY
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: why-missing
