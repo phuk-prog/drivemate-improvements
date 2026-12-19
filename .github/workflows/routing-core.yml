@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
   push:
-    branches: [feature/routing-core]
+    branches: [feature/routing-core, stage3/missing-roads]
     paths:
       - 'tools/routing_core/**'
       - 'app/src/main/java/com/drivemate/app/DmCoreEngine.java'
@@ -38,6 +38,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Check conditional access and the release comparison reader
+        run: |
+          python3 -m unittest discover -s tools/routing_core
+          python3 -m unittest discover -s tools/routing_core/diagnose
       - name: Free disk, add swap, install map tools
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
@@ -136,7 +140,13 @@ jobs:
           only_new = [k for k in keys if k not in old or (old[k].get("error") and not new.get(k, {}).get("error"))]
           only_old = [k for k in keys if k not in new or (new[k].get("error") and not old.get(k, {}).get("error"))]
           diff = [k for k in keys if k not in same and k not in only_new and k not in only_old]
-          print(f"journeys {len(keys)}: identical {len(same)}, differ {len(diff)}, route only in new build {len(only_new)}, route only in release 5 {len(only_old)}")
+          print(f"journeys {len(keys)}: all non-timing fields identical {len(same)}, differ {len(diff)}, route only in new build {len(only_new)}, route only in release 5 {len(only_old)}")
+          both = [k for k in keys if new.get(k, {}).get("ok") and old.get(k, {}).get("ok")]
+          geometry = [k for k in both if new[k]["geometry"] == old[k]["geometry"]]
+          same_trip = [k for k in geometry if all(new[k][f] == old[k][f] for f in ("distance_m", "duration_s"))]
+          print(f"Both routed {len(both)}. Identical geometry {len(geometry)}. Same geometry, length and duration {len(same_trip)}.")
+          if len(keys) != 1000 or len(both) != 1000 or only_old:
+              raise SystemExit("Missing journeys or lost routing coverage")
           def num(r, k):
               v = r.get(k)
               return v if isinstance(v, (int, float)) else None
@@ -164,8 +174,13 @@ jobs:
           gone, added = sorted(old - new), sorted(new - old)
           print(f"segments release 5 {os_}, new {ns}; points {op} -> {np_}")
           print(f"ways in release 5 only: {len(gone)}; ways in new build only: {len(added)}")
+          with open("out/remaining-ways.txt", "w") as f:
+              print(*gone, sep="\n", file=f)
           print("release 5 only (first 60):", " ".join(map(str, gone[:60])))
           print("new only (first 60):", " ".join(map(str, added[:60])))
+          required = {4434551, 4434556, 4437144, 4486151, 3753831, 3996604}
+          if required - new:
+              raise SystemExit(f"Known ordinary-car roads still missing: {sorted(required-new)}")
           PY
           cat out/missing-ways.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the routing files (by hand only)
