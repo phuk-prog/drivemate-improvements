@@ -96,6 +96,8 @@ def prepare(app, out, lat0, lon0, lat1, lon1):
             if phase == "preview" and active(root, app, services):
                 screen(out, "01-navigating")
                 (out / "ui-driving.xml").write_bytes(ET.tostring(root))
+                if (out / "ui-route-ready.xml").exists():
+                    (out / "ui-route-ready.xml").replace(out / "ui-preview.xml")
                 (out / "navigation.json").write_text(json.dumps({"app": app, "verified": True}))
                 print("Active navigation confirmed", app, flush=True)
                 return
@@ -103,6 +105,8 @@ def prepare(app, out, lat0, lon0, lat1, lon1):
             if i == 0 or (tap and i < 8):
                 screen(out, f"{phase}-{i:02}")
                 (out / f"ui-{phase}-{i:02}.xml").write_bytes(ET.tostring(root))
+            if tap and phase == "preview" and tap[0] in ("start navigation", "start", "go", "drive"):
+                (out / "ui-route-ready.xml").write_bytes(ET.tostring(root))
             if tap:
                 print(phase, i, "tap", tap[0], flush=True)
                 adb("shell", "input", "tap", *tap[1:])
