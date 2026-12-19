@@ -1,0 +1,63 @@
+name: Build APK
+
+# Builds the release APK from the branch and keeps it as a build artifact (GitHub login needed to download,
+# kept 30 days; not a public release). Signed with the temporary test key when the repository has the
+# TEMP_KEYSTORE_B64 and TEMP_KEYSTORE_PASSWORD secrets, so it installs over earlier test builds.
+on:
+  push:
+    branches: ['feature/**']
+    paths:
+      - 'app/**'
+      - 'build.gradle'
+      - 'settings.gradle'
+      - 'gradle/**'
+      - '.github/workflows/build-apk.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Unit tests and release build
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
+      - name: Sign with the temporary test key (if configured)
+        env:
+          KEYSTORE_B64: ${{ secrets.TEMP_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TEMP_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          name="DriveMate-$(git rev-parse --short HEAD)"
+          unsigned=app/build/outputs/apk/release/app-release-unsigned.apk
+          if [ -z "${KEYSTORE_B64:-}" ] || [ -z "${KEYSTORE_PASSWORD:-}" ]; then
+            cp "$unsigned" "out/$name-unsigned.apk"
+            echo "No signing secrets: the APK is unsigned and will not install. Add TEMP_KEYSTORE_B64 and TEMP_KEYSTORE_PASSWORD." | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/temp.jks"
+          bt="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
+          "$bt/apksigner" sign --ks "$RUNNER_TEMP/temp.jks" --ks-key-alias drivemate-temp \
+            --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out "out/$name-signed.apk" "$unsigned"
+          "$bt/apksigner" verify --print-certs "out/$name-signed.apk" | head -3
+          rm -f "$RUNNER_TEMP/temp.jks"
+          echo "Signed APK: $name-signed.apk (temporary test key, not for production)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DriveMate-apk
+          path: out/*.apk
+          retention-days: 30

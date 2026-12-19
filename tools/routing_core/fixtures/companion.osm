@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic test data for the road-facts companion (not real roads). Merged into the Wells extract by
+     tools/routing_core/fixtures/merge.py. A slip road (Fixture Road -> link) joins a motorway where a 2-lane
+     carriageway ends and a 3-lane one begins (a lane gain); an average-speed zone with two cameras runs along the
+     3-lane carriageway; two place nodes. Ids start at 9e9 so they cannot meet real ones. -->
+<osm version="0.6" generator="drivemate-fixture">
+  <node id="9000000001" lat="51.3000000" lon="-2.7000000" version="1"/>
+  <node id="9000000002" lat="51.3100000" lon="-2.7000000" version="1"/>
+  <node id="9000000003" lat="51.3150000" lon="-2.7000000" version="1"><tag k="highway" v="speed_camera"/></node>
+  <node id="9000000004" lat="51.3250000" lon="-2.7000000" version="1"><tag k="highway" v="speed_camera"/></node>
+  <node id="9000000005" lat="51.3350000" lon="-2.7000000" version="1"/>
+  <node id="9000000006" lat="51.3050000" lon="-2.7050000" version="1"/>
+  <node id="9000000007" lat="51.3000000" lon="-2.7100000" version="1"/>
+  <node id="9000000008" lat="51.2950000" lon="-2.7000000" version="1"/>
+  <node id="9000000020" lat="51.3120000" lon="-2.6900000" version="1"><tag k="place" v="village"/><tag k="name" v="Fixtureton"/></node>
+  <node id="9000000021" lat="51.3300000" lon="-2.7200000" version="1"><tag k="place" v="town"/><tag k="name" v="Testbury"/></node>
+  <way id="9000000101" version="1"><nd ref="9000000008"/><nd ref="9000000001"/><nd ref="9000000002"/>
+    <tag k="highway" v="motorway"/><tag k="oneway" v="yes"/><tag k="lanes" v="2"/><tag k="ref" v="M99"/></way>
+  <way id="9000000102" version="1"><nd ref="9000000002"/><nd ref="9000000003"/><nd ref="9000000004"/><nd ref="9000000005"/>
+    <tag k="highway" v="motorway"/><tag k="oneway" v="yes"/><tag k="lanes" v="3"/><tag k="ref" v="M99"/><tag k="maxspeed" v="70 mph"/></way>
+  <way id="9000000103" version="1"><nd ref="9000000006"/><nd ref="9000000002"/>
+    <tag k="highway" v="motorway_link"/><tag k="oneway" v="yes"/></way>
+  <way id="9000000104" version="1"><nd ref="9000000007"/><nd ref="9000000006"/>
+    <tag k="highway" v="primary"/><tag k="name" v="Fixture Road"/></way>
+  <relation id="9000000201" version="1">
+    <member type="node" ref="9000000003" role="from"/>
+    <member type="node" ref="9000000004" role="to"/>
+    <member type="node" ref="9000000003" role="device"/>
+    <member type="node" ref="9000000004" role="device"/>
+    <member type="way" ref="9000000102" role="section"/>
+    <tag k="type" v="enforcement"/><tag k="enforcement" v="average_speed"/><tag k="maxspeed" v="50 mph"/></relation>
+</osm>

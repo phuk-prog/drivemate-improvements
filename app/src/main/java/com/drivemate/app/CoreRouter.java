@@ -10,8 +10,8 @@ import org.json.JSONObject;
 /**
  * Routes over the long-distance core and turns the result into the app's route, with the same spoken guidance, lanes,
  * speed limits and arrival time rules as a road-pack route. Used only when both core files are on the phone; the app
- * downloads them from Settings ({@link CoreDownload}). Not carried over from road packs: average-speed zones and
- * the drawn road picture of the route.
+ * downloads them from Settings ({@link CoreDownload}). With a format 2 road-facts file (DMWAYS02) it also gives
+ * average-speed zones and motorway merge or lane gain; not carried over from road packs: the drawn road picture.
  */
 final class CoreRouter {
     static final String FOLDER = "routing-core", CORE = "uk.dmcore", WAYS = CORE + ".ways";
@@ -80,9 +80,9 @@ final class CoreRouter {
                 classes.add("roundabout".equals(junction) || "circular".equals(junction) ? "roundabout" : t.optString("highway"));
                 bearings.add(exit.bearing);
             }
-            // The lane count of a motorway carriageway ending here is not known to the core.
             details[i] = JunctionDetail.of(classes, bearings,
-                    GeoMath.bearingDegrees(path.points.get(i), path.points.get(i + 1)), false, 0);
+                    GeoMath.bearingDegrees(path.points.get(i), path.points.get(i + 1)), false,
+                    mainLanes(path.nodeIds.get(i), path.ways.get(i - 1), path.ways.get(i)));
         }
         List<RouteInstruction> instructions = NativeManeuvers.steps(path.points, path.ways, tags, choices, details);
         // Which way along the road's drawing the car travels is only certain on one-way roads.
@@ -114,10 +114,39 @@ final class CoreRouter {
         route.wayNames = names;
         route.shortNotice = RouteMessages.stopsShort(path.startShortMetres, path.endShortMetres);
         route.roadside = roadside(path);
+        // The drawn road picture, as tile routes have. Optional: without it the route works as before.
+        try { route.nativeScene = CoreRoadContext.routeScene(engine, ways, path, route.roadside); }
+        catch (Exception noPicture) { android.util.Log.w("CoreRouter", "No drawn road picture for this route: " + noPicture.getMessage()); }
         return route;
     }
 
+    /**
+     * The lane count of the motorway carriageway that ends where the route joins it (a slip road meeting the main road),
+     * as DmTileEngine.junctionDetails: 0 when none ends here, two do, or it is the route's own road in or out.
+     */
+    int mainLanes(long node, long inWay, long outWay) {
+        int[] main = ways.motorwayEnd(node);
+        return main == null || main[1] < 0 || main[1] == (int) (inWay & 0x7fffffff) || main[1] == (int) (outWay & 0x7fffffff) ? 0 : main[0];
+    }
+
+    /** Towns, villages and streets near a point from the core's road facts (format 2), best match first; empty if none. */
+    List<Destination> search(String query, GeoMath.Point near) throws IOException {
+        if (near == null || !ways.hasPlaces()) return Collections.emptyList();
+        List<Destination> out = new ArrayList<>();
+        try {
+            for (JSONArray row : ways.placesNear(near, 30_000).search(query, near))
+                out.add(new Destination(row.getString(0), row.optString(3, "Mapped place"),
+                        new GeoMath.Point(row.getInt(1) / 1e6, row.getInt(2) / 1e6)));
+        } catch (org.json.JSONException bad) {
+            throw new IOException("Road facts are damaged", bad);
+        }
+        return out;
+    }
+
     /** Cameras, crossings and traffic calming on the route itself. Warnings are extra: a fault here keeps the route. */
+    /** Free-drive road context from the core, for places no road pack covers. */
+    NativeRegionalRouter.RoadContext roadContext(GeoMath.Point p) throws Exception { return CoreRoadContext.build(engine, ways, p); }
+
     private NativeRouteIntelligence.Result roadside(DmCoreEngine.Route path) {
         try {
             JSONArray rows = new JSONArray();
@@ -128,7 +157,7 @@ final class CoreRouter {
                 rows.put(new JSONArray().put(path.nodeIds.get(i).longValue()).put(Math.round(p.lat * 1e6))
                         .put(Math.round(p.lon * 1e6)).put(node));
             }
-            return NativeRouteIntelligence.match(path.points, path.nodeIds, path.ways, rows, new JSONArray());
+            return NativeRouteIntelligence.match(path.points, path.nodeIds, path.ways, rows, ways.enforcement(path.nodeIds));
         } catch (Exception unreadable) {
             return null;
         }

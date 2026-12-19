@@ -8,3 +8,4 @@ lab/navigation/__pycache__/test_diagnose.*.pyc
 build/
 app/build/
 local.properties
+__pycache__/

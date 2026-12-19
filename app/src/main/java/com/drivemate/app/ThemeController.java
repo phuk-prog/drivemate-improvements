@@ -64,7 +64,7 @@ final class ThemeController {
         if (a.navigationPanel != null) a.navigationPanel.setBackground(a.active?a.drivingPanel.drivingCard(20):a.rounded(panel, 22));
         if (a.tripMetricsRow != null)
             a.tripMetricsRow.setBackground(a.active?null:a.rounded(night ? a.DARK : Color.rgb(232, 242, 247), 14));
-        // The turn card always uses the DriveMate plum with white text and cyan
+        // The turn card always uses DriveMate blue with white text and cyan
         // accents, in Light and Dark alike, so it matches the header.
         if (a.drivingTurnCard != null)
             a.drivingTurnCard.setBackground(a.drivingPanel.drivingCard(28));

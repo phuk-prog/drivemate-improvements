@@ -322,6 +322,7 @@ final class SearchController {
                     a.searchPending=false;
                     if (found == null || found.isEmpty()) {
                         a.showError("No matching destinations. Try a fuller address."+(OnlineFirst.lastProblem.isEmpty()?"":" (Online search: "+OnlineFirst.lastProblem+")"));
+                        offerAddressPack(query, near);
                         return;
                     }
                     String[] labels = new String[found.size()];
@@ -342,6 +343,45 @@ final class SearchController {
                     }
                 });
             }
+        });
+    }
+
+    /**
+     * The UK route files search towns and streets, not house numbers or postcodes: those come from an area's pack,
+     * which is no longer downloaded by itself. When a search with a number finds nothing and no pack covers the area,
+     * offer that area's pack, then search again.
+     */
+    void offerAddressPack(String query, GeoMath.Point near) {
+        if (near == null || query == null || !query.matches(".*\\d.*") || CoreRouter.installed(a) == null) return;
+        final android.content.Context app = a.getApplicationContext();
+        a.suggestWorker.submit(() -> {
+            try {
+                NativeRegionPacks packs = new NativeRegionPacks(app);
+                for (NativeRegionPacks.Entry e : packs.installedEntries()) if (e.covers(near)) return;
+                NativeRegionPacks.Entry offer = null;
+                for (NativeRegionPacks.Entry e : packs.catalog()) if (e.covers(near)) { offer = e; break; }
+                if (offer == null) return;
+                final NativeRegionPacks.Entry pack = offer;
+                a.runOnUiThread(() -> {
+                    if (a.isFinishing() || a.active || a.route != null) return;
+                    new AlertDialog.Builder(a).setTitle("Search house numbers and postcodes")
+                            .setMessage("The UK route files find towns and streets. House numbers and postcodes here need the "
+                                    + pack.id + " area pack (" + (pack.bytes / 1_000_000) + " MB). Download it and search again?")
+                            .setPositiveButton("Download", (d, w) -> {
+                                if (a.downloadingLocalPack || a.active || a.route != null) return;
+                                a.downloadingLocalPack = true;
+                                a.packWorker.execute(() -> {
+                                    try {
+                                        packs.install(pack, message -> a.runOnUiThread(() -> { if (!a.isFinishing()) a.setStatus(message); }));
+                                        a.runOnUiThread(() -> { a.downloadingLocalPack = false; if (!a.isFinishing()) { a.destinationInput.setText(query); searchDestination(); } });
+                                    } catch (Exception err) {
+                                        a.runOnUiThread(() -> { a.downloadingLocalPack = false; if (!a.isFinishing()) a.showError(err.getMessage()); });
+                                    }
+                                });
+                            })
+                            .setNegativeButton("Not now", null).show();
+                });
+            } catch (Exception noCatalog) { /* offline or no catalogue: nothing to offer */ }
         });
     }
 }

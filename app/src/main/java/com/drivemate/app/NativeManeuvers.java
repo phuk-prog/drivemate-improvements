@@ -73,6 +73,19 @@ final class NativeManeuvers {
                 if(r.exit>0){exit=r.exit;refWay=tags.get(ways.get(r.exitWayIndex));target=road(refWay);
                     shown=overall;
                     message="At the roundabout, take the "+GuidanceLogic.ordinal(exit)+" exit";}
+                else{
+                    // No trusted exit number: still say which way the route leaves, from the overall turn
+                    // (UK roundabouts run clockwise; positive is a right turn).
+                    int leave=leaveIndex(ways,tags,d,i);
+                    double o=leave>0?overallTurn(p,d,i,leave):Double.NaN;
+                    if(!Double.isNaN(o)){
+                        shown=o;refWay=tags.get(ways.get(leave));target=road(refWay);
+                        if(Math.abs(o)<=35){code="ROUNDABOUT_CROSS";message="At the roundabout, go straight on";}
+                        else if(Math.abs(o)>=150){code="ROUNDABOUT_BACK";message="At the roundabout, go all the way round";}
+                        else if(o<0){code="ROUNDABOUT_LEFT";message="At the roundabout, take the exit on the left";}
+                        else{code="ROUNDABOUT_RIGHT";message="At the roundabout, take the exit on the right";}
+                    }
+                }
             }
             else if(leaving){code="ROUNDABOUT_EXIT";message="Exit the roundabout";junction="ROUNDABOUT";}
             else if(roundabout(in)&&roundabout(out))continue;
@@ -212,6 +225,14 @@ final class NativeManeuvers {
     /** An exit this close after joining is effectively an immediate left. */
     static final double IMMEDIATE_EXIT_METRES=30;
     /** Overall turn from the approach before the roundabout to the road after the exit (positive right). */
+    /** Where the route leaves the roundabout it enters at point {@code enter}: the first point after which its way is
+     *  not a roundabout and the route does not rejoin one within 60 m. -1 if not found within 1.5 km. */
+    static int leaveIndex(List<Long> ways,Map<Long,JSONObject> tags,double[] d,int enter){
+        for(int j=enter+1;j<ways.size()&&d[j]-d[enter]<=1500;j++){
+            if(roundabout(tags.get(ways.get(j-1)))&&!roundabout(tags.get(ways.get(j)))&&!rejoinsRoundabout(ways,tags,d,j))return j;
+        }
+        return -1;
+    }
     static double overallTurn(List<GeoMath.Point> p,double[] d,int enter,int exitNode){
         if(exitNode<=enter||exitNode>=p.size())return Double.NaN;
         double total=d[d.length-1];

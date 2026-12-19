@@ -55,7 +55,10 @@ public final class LocalRoutingPack {
     }
     /** Downloads the newest UK display map (the signed catalog's, else the built-in one) for offline use. It is
      *  used from the next app start; the release in use now keeps serving until then. */
-    public synchronized void downloadDisplay(Progress progress)throws Exception{
+    public void downloadDisplay(Progress progress)throws Exception{
+        Installs.exclusive(Installs.FULL_UK_MAP,"The full UK map",()->downloadDisplayUnlocked(progress));
+    }
+    private void downloadDisplayUnlocked(Progress progress)throws Exception{
         if(!unmetered())throw new IOException("Connect to unmetered Wi-Fi first");
         DriveTileServer.Release r=DriveTileServer.newest(app);
         File dir=r.dir(app);

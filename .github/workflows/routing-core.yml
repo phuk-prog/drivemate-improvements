@@ -1,0 +1,192 @@
+name: Routing core build
+
+# Rebuilds DriveMate's UK long-distance routing core from the pinned map copy and builder
+# (tools/routing_core/snapshot.json), checks it, and routes repeatable journeys at phone memory.
+# Compares the files with the published release so any format change is measured against it.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish the checked core as a release of this repository'
+        type: boolean
+        default: false
+  push:
+    branches: [feature/routing-core]
+    paths:
+      - 'tools/routing_core/**'
+      - 'app/src/main/java/com/drivemate/app/DmCoreEngine.java'
+      - '.github/workflows/routing-core.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: routing-core-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: write   # only the publish step, run by hand with publish ticked, uses it
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Free disk, add swap, install map tools
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          sudo fallocate -l 12G /mnt/uk-swap && sudo chmod 600 /mnt/uk-swap && sudo mkswap /mnt/uk-swap && sudo swapon /mnt/uk-swap
+          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool libsqlite3-dev
+          pip install -q osmium numpy   # unpinned, as release 5 was built
+          lscpu | grep 'Model name'; free -g; df -h /
+      - name: Fetch the pinned UK map copy and its builder
+        run: |
+          bash tools/routing_core/roads.sh
+          repo=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['builder_repository'])")
+          ref=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['builder_ref'])")
+          git init -q map-builder && git -C map-builder fetch -q --depth 1 "https://github.com/$repo" "$ref"
+          git -C map-builder checkout -q FETCH_HEAD
+          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
+      - name: Build the core
+        run: |
+          set -o pipefail
+          mkdir -p out
+          g++ -std=c++17 -O3 -march=native tools/routing_core/build_core.cpp -lsqlite3 -o build_core
+          python3 tools/routing_core/export.py data/roads.osm.pbf map-builder data/core.sqlite data/extras.osm.pbf
+          /usr/bin/time -v ./build_core data/core.sqlite data/uk.dmcore 2>&1 | tee out/build.txt
+          rm data/core.sqlite
+          mv data/core.sqlite.ways data/uk.dmcore.ways   # export.py writes the road facts beside its database
+          ls -l data/uk.dmcore* | tee out/sizes.txt
+          sha256sum data/uk.dmcore data/uk.dmcore.ways | tee out/sha256.txt
+      - name: Format 4 back to format 3, to compare with the published core (release 5)
+        run: |
+          head -c 8 data/uk.dmcore; echo
+          python3 tools/routing_core/convert_format.py data/uk.dmcore data/uk3.dmcore 3
+          ls -l data/uk3.dmcore | tee -a out/sizes.txt
+          curl -sfL -o out/published.json https://github.com/phuk-prog/Drivemate-map/releases/download/routing-core-5-20261202T105716Z-7d3fb1d7c0d7/routing-core.json
+          python3 - <<'PY' | tee out/compare.txt
+          import json, hashlib, os
+          pub = {f["name"]: f for f in json.load(open("out/published.json"))["files"]}
+          for name, path in (("uk.dmcore", "data/uk3.dmcore"), ("uk.dmcore.ways", "data/uk.dmcore.ways")):
+              h = hashlib.sha256()
+              with open(path, "rb") as fh:
+                  for chunk in iter(lambda: fh.read(1 << 24), b""):
+                      h.update(chunk)
+              p = pub[name]
+              print(f"{name} ({path}): built {os.path.getsize(path)} bytes sha {h.hexdigest()[:16]} | published {p['bytes']} bytes sha {p['sha256'][:16]} | identical={h.hexdigest()==p['sha256']}")
+          PY
+          cat out/compare.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: The hierarchy gives the same answer as a plain search
+        run: |
+          python3 -c 'import json;p=json.load(open("data/pairs.json"));json.dump([x for x in p if x["band"]=="short"][:100]+[x for x in p if x["band"]=="medium"][:25],open("data/check.json","w"))'
+          CORE_HEAP=6g bash tools/routing_core/run.sh data/uk.dmcore data/check.json check | tee out/check.txt
+          grep -q 'mismatches 0' out/check.txt
+      - name: Route the journeys at phone memory (192 MB), format 4 and format 3
+        run: |
+          set -o pipefail
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk.dmcore data/pairs.json out/routes4.json | tee out/routes4.txt
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk3.dmcore data/pairs.json out/routes3.json | tee out/routes3.txt
+          python3 - <<'PY' | tee out/same.txt
+          import json
+          def load(p):
+              return {r["id"]: {k: v for k, v in r.items() if not k.endswith("ms")} for r in json.load(open(p))["rows"]}
+          a, b = load("out/routes4.json"), load("out/routes3.json")
+          diff = [k for k in a if a[k] != b.get(k)]
+          t4 = [r["ms"] for r in json.load(open("out/routes4.json"))["rows"]]
+          t3 = [r["ms"] for r in json.load(open("out/routes3.json"))["rows"]]
+          print(f"journeys {len(a)}, routes differing between formats: {len(diff)} {diff[:5]}")
+          print(f"route time median ms: format 4 {sorted(t4)[len(t4)//2]}, format 3 {sorted(t3)[len(t3)//2]}")
+          raise SystemExit(1 if diff or len(a) != len(b) else 0)
+          PY
+          cat out/routes4.txt out/same.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Same journeys on the published core (release 5)
+        run: |
+          set -o pipefail
+          rm -f data/uk3.dmcore
+          python3 - <<'PY'
+          import gzip, hashlib, json, urllib.request
+          base = "https://github.com/phuk-prog/Drivemate-map/releases/download/routing-core-5-20261202T105716Z-7d3fb1d7c0d7/"
+          f = next(x for x in json.load(open("out/published.json"))["files"] if x["name"] == "uk.dmcore")
+          h = hashlib.sha256()
+          with open("data/release5.dmcore", "wb") as out:
+              for part in f["parts"]:
+                  raw = urllib.request.urlopen(base + part["name"], timeout=300).read()
+                  assert hashlib.sha256(raw).hexdigest() == part["sha256"], part["name"]
+                  data = gzip.decompress(raw)
+                  h.update(data)
+                  out.write(data)
+          assert h.hexdigest() == f["sha256"], "release 5 core damaged"
+          print("release 5 core verified")
+          PY
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/release5.dmcore data/pairs.json out/routes5.json | tee out/routes5.txt
+          python3 - <<'PY' | tee out/vs-release5.txt
+          import json
+          def load(p):
+              return {r["id"]: r for r in json.load(open(p))["rows"]}
+          new, old = load("out/routes4.json"), load("out/routes5.json")
+          keys = sorted(set(new) | set(old))
+          ignore = lambda r: {k: v for k, v in r.items() if not k.endswith("ms")}
+          same = [k for k in keys if k in new and k in old and ignore(new[k]) == ignore(old[k])]
+          only_new = [k for k in keys if k not in old or (old[k].get("error") and not new.get(k, {}).get("error"))]
+          only_old = [k for k in keys if k not in new or (new[k].get("error") and not old.get(k, {}).get("error"))]
+          diff = [k for k in keys if k not in same and k not in only_new and k not in only_old]
+          print(f"journeys {len(keys)}: identical {len(same)}, differ {len(diff)}, route only in new build {len(only_new)}, route only in release 5 {len(only_old)}")
+          def num(r, k):
+              v = r.get(k)
+              return v if isinstance(v, (int, float)) else None
+          for k in diff[:40]:
+              a, b = new[k], old[k]
+              fields = [f for f in sorted(set(a) | set(b)) if not f.endswith("ms") and a.get(f) != b.get(f)]
+              summary = ", ".join(f"{f}: {b.get(f)} -> {a.get(f)}" for f in fields if num(a, f) is not None or num(b, f) is not None)
+              print(f"  {k}: {summary or ', '.join(fields)}")
+          for k in only_old[:10]:
+              print(f"  {k}: release 5 found a route, new build did not ({new.get(k, {}).get('error')})")
+          PY
+          cat out/vs-release5.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' | tee out/missing-ways.txt
+          import numpy as np, struct
+          def way_ids(path):
+              with open(path, "rb") as f:
+                  head = f.read(56)
+                  fmt = head[:8].decode()
+                  seg, pts, ways = struct.unpack_from("<3I", head, 8)
+                  start = (56 if fmt == "DMCORE04" else 44) + (seg + 1) * 20 + pts * (12 if fmt == "DMCORE04" else 16)
+                  f.seek(start)
+                  return set(np.frombuffer(f.read(ways * 8), dtype="<i8").tolist()), seg, pts
+          old, os_, op = way_ids("data/release5.dmcore")
+          new, ns, np_ = way_ids("data/uk.dmcore")
+          gone, added = sorted(old - new), sorted(new - old)
+          print(f"segments release 5 {os_}, new {ns}; points {op} -> {np_}")
+          print(f"ways in release 5 only: {len(gone)}; ways in new build only: {len(added)}")
+          print("release 5 only (first 60):", " ".join(map(str, gone[:60])))
+          print("new only (first 60):", " ".join(map(str, added[:60])))
+          PY
+          cat out/missing-ways.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Publish the routing files (by hand only)
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          tag=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['source_tag'])")
+          sha=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['source_sha256'])")
+          release="routing-core-6-${tag#uk-map-}"
+          python3 tools/routing_core/publish.py publish "$tag" "$sha" data/uk.dmcore data/uk.dmcore.ways | tee out/publish.txt
+          printf '%s\n' "DriveMate UK long-distance routing files (format $(head -c 8 data/uk.dmcore)), built from $tag (app code $GITHUB_SHA)." \
+            "Map data (c) OpenStreetMap contributors, ODbL 1.0, https://www.openstreetmap.org/copyright." \
+            "Routing data is owner-approved, not independently road-validated." > notes.txt
+          gh release create "$release" --repo "$GITHUB_REPOSITORY" --title "$release" --notes-file notes.txt publish/*
+          echo "release $release" | tee -a out/publish.txt
+          cat out/publish.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: routing-core
+          path: out/
+          if-no-files-found: warn
