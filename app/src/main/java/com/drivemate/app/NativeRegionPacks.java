@@ -236,7 +236,10 @@ final class NativeRegionPacks {
         }throw new IOException("Too many regional redirects");
     }
     private static void remove(File f){DownloadFiles.removeTree(f);}
-    synchronized void install(Entry e,LocalRoutingPack.Progress progress)throws Exception{
+    void install(Entry e,LocalRoutingPack.Progress progress)throws Exception{
+        Installs.exclusive(Installs.region(e.id),"The "+e.id+" routing area",()->installUnlocked(e,progress));
+    }
+    private void installUnlocked(Entry e,LocalRoutingPack.Progress progress)throws Exception{
         if(installed(e)){open(e);return;}
         if(!wifi())throw new IOException(blocked("Connect to the internet first (not roaming)"));
         if(!root.isDirectory()&&!root.mkdirs())throw new IOException("Regional storage unavailable");

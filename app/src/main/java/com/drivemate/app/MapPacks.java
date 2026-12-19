@@ -39,6 +39,10 @@ final class MapPacks {
     long installedBytes() { long t = 0; for (File f : installedFiles()) t += f.length(); return t; }
 
     void install(MapPackCatalog.Pack pack, MapPackDownloader.Progress progress) throws IOException {
+        Installs.exclusive(Installs.mapArea(pack.id), pack.name, () -> installUnlocked(pack, progress));
+    }
+
+    private void installUnlocked(MapPackCatalog.Pack pack, MapPackDownloader.Progress progress) throws IOException {
         new MapPackDownloader().download(pack, file(pack.id), progress);
         Files.write(versionFile(pack.id).toPath(), pack.version.getBytes(StandardCharsets.UTF_8));
         GENERATION.incrementAndGet();

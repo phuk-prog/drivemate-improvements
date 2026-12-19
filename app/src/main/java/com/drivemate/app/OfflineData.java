@@ -7,7 +7,8 @@ import java.util.List;
 /**
  * One kind of downloaded data on the phone, seen the same way whichever downloader fetched it: its name, whether it is
  * installed, how much space it takes, and whether the owner may delete it from a storage screen. The downloaders
- * themselves (CoreDownload, NativeRegionPacks, MapPacks, LocalRoutingPack) still install it; this is the common view.
+ * themselves (CoreDownload, NativeRegionPacks, MapPacks, LocalRoutingPack) still install it, each through the one gate
+ * in {@link Installs}; this is the common view.
  */
 interface OfflineData {
     /** Folder names under the app's files folder; the downloaders use these too. */

@@ -111,6 +111,11 @@ final class CoreDownload {
 
     static void install(File folder, List<Item> items, String manifestSha, Source source,
                         MapPackDownloader.Progress progress) throws IOException {
+        Installs.exclusive(Installs.ROUTES, "The UK route files", () -> installUnlocked(folder, items, manifestSha, source, progress));
+    }
+
+    private static void installUnlocked(File folder, List<Item> items, String manifestSha, Source source,
+                                        MapPackDownloader.Progress progress) throws IOException {
         File staging = new File(folder, STAGING);
         if (!staging.isDirectory() && !staging.mkdirs()) throw new IOException("Cannot create routing folder");
         long total = 0, done = 0, needed = 0, largest = 0;
