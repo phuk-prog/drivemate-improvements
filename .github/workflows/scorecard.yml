@@ -1,13 +1,13 @@
 name: Scorecard
 
-# DriveMate's self-test: the same UK journeys, test routes and replayed GPS traces through DriveMate and through
-# comparison engines (OSRM, GraphHopper, Valhalla), all from the pinned UK map copy. The score job writes one
-# scorecard (match or beat per target) and a list of gaps to fix, worst first. Plan: the "DriveMate whole-app review
-# and staged improvement plan" project doc.
+# DriveMate's quick self-test, on every change. DriveMate's routes and turn instructions run on plain Java and are
+# scored against the saved answers of OSRM, GraphHopper and Valhalla (tools/scorecard/reference/, built by the
+# Scorecard reference workflow only when the map changes). When app code changed, one short emulator drive of the
+# city route with a wrong turn checks closes, memory, car position, rerouting and spoken prompts.
+# The gate fails if any score is worse than its floor in tools/scorecard/floors.json.
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '17 2 * * *'
+  pull_request:
   push:
     branches: [stage0/scorecard]
     paths:
@@ -21,15 +21,63 @@ concurrency:
   group: scorecard-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  OSRM_IMAGE: ghcr.io/project-osrm/osrm-backend:v26.11.0
-  VALHALLA_IMAGE: ghcr.io/valhalla/valhalla:3.9.3
-  GRAPHHOPPER_VERSION: '11.1'
-
 jobs:
-  drivemate:
+  quick:
     runs-on: ubuntu-24.04
-    timeout-minutes: 90
+    timeout-minutes: 30
+    outputs:
+      app_changed: ${{ steps.changes.outputs.app_changed }}
+      has_reference: ${{ steps.ref.outputs.has_reference }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Did app code change?
+        id: changes
+        run: |
+          if [ "${{ github.event_name }}" = workflow_dispatch ]; then changed=yes
+          elif [ "${{ github.event_name }}" = pull_request ]; then
+            git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^app/src/main/' && changed=yes || changed=no
+          else
+            git diff --name-only HEAD~1 HEAD | grep -q '^app/src/main/' && changed=yes || changed=no
+          fi
+          echo "app_changed=$changed" | tee -a "$GITHUB_OUTPUT"
+      - name: Saved comparison answers
+        id: ref
+        run: |
+          ref=$(ls tools/scorecard/reference/*.json.gz 2>/dev/null | sort | tail -1 || true)
+          if [ -z "$ref" ]; then
+            echo "No reference file yet: the Scorecard reference workflow builds it." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "has_reference=no" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "has_reference=yes" >> "$GITHUB_OUTPUT"
+          pip install -q shapely numpy
+          python3 tools/scorecard/reference.py unpack "$ref" in
+          python3 tools/scorecard/fetch_core.py core
+      - name: DriveMate routes (phone memory) and turn-by-turn steps
+        if: steps.ref.outputs.has_reference == 'yes'
+        run: |
+          set -o pipefail
+          CORE_HEAP=192m bash tools/routing_core/run.sh core/uk.dmcore in/pairs.json in/drivemate_journeys.json
+          bash tools/scorecard/run_drivemate.sh core/uk.dmcore core/uk.dmcore.ways tools/scorecard/test_routes.json in/drivemate_steps.json
+          rm -rf core
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: steps.ref.outputs.has_reference == 'yes'
+        with:
+          name: sc-quick
+          path: in/
+          retention-days: 7
+
+  drive:
+    needs: quick
+    if: needs.quick.outputs.app_changed == 'yes' && needs.quick.outputs.has_reference == 'yes'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -38,230 +86,79 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Map copy, journeys and the published routing core
+      - name: Debug APK, routing core and the city trace
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          pip install -q osmium numpy
-          bash tools/scorecard/fetch_map.sh roads
-          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
+          ./gradlew --no-daemon -q :app:assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
           python3 tools/scorecard/fetch_core.py core
-      - name: DriveMate routes (phone memory) and turn-by-turn steps
+          ref=$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)
+          python3 tools/scorecard/reference.py unpack "$ref" ref
+      - name: Enable KVM for the emulator
         run: |
-          set -o pipefail
-          mkdir -p out
-          CORE_HEAP=192m bash tools/routing_core/run.sh core/uk.dmcore data/pairs.json out/drivemate_journeys.json | tee out/drivemate.txt
-          bash tools/scorecard/run_drivemate.sh core/uk.dmcore core/uk.dmcore.ways tools/scorecard/test_routes.json out/drivemate_steps.json | tee -a out/drivemate.txt
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Drive the city route with a wrong turn
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 10G
+          disable-animations: true
+          script: bash tools/scorecard/emulator/run_app.sh drivemate ref/traces/city-wrong1.csv emu-out
+      - name: Score the drive
+        if: always()
+        run: |
+          mkdir -p emu-json
+          python3 tools/scorecard/emulator/emulator_score.py drivemate ref/traces/city-wrong1.csv emu-out emu-json/drivemate-city-wrong1.json || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
-          name: sc-drivemate
-          path: out/
-          retention-days: 7
-
-  osrm:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Map copy and journeys
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo fallocate -l 12G /mnt/swap && sudo chmod 600 /mnt/swap && sudo mkswap /mnt/swap && sudo swapon /mnt/swap
-          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          pip install -q osmium numpy
-          bash tools/scorecard/fetch_map.sh roads
-          rm data/uk.osm.pbf
-          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
-      - name: Build OSRM (car, contraction hierarchies)
-        run: |
-          set -o pipefail
-          mkdir -p out
-          start=$(date +%s)
-          docker pull -q "$OSRM_IMAGE"
-          docker run --rm -v "$PWD/data:/data" "$OSRM_IMAGE" osrm-extract -p /opt/car.lua /data/roads.osm.pbf 2>&1 | tail -5
-          docker run --rm -v "$PWD/data:/data" "$OSRM_IMAGE" osrm-contract /data/roads.osrm 2>&1 | tail -3
-          echo "{\"osrm_build_s\": $(( $(date +%s) - start ))}" > out/osrm_build.json
-          docker run -d --name osrm -p 5000:5000 -v "$PWD/data:/data" "$OSRM_IMAGE" osrm-routed --algorithm ch /data/roads.osrm
-          for i in $(seq 1 60); do curl -sf "http://localhost:5000/route/v1/driving/-2.58,51.45;-2.62,51.456" >/dev/null && break; sleep 5; done
-      - name: Route journeys and test routes, make the GPS traces
-        run: |
-          set -o pipefail
-          python3 tools/scorecard/engines.py osrm http://localhost:5000 data/pairs.json out/osrm.json tools/scorecard/test_routes.json out/osrm_steps.json | tee out/osrm.txt
-          python3 tools/scorecard/make_traces.py http://localhost:5000 tools/scorecard/test_routes.json out/traces | tee -a out/osrm.txt
-          cp out/traces/traces.json out/traces.json
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sc-osrm
-          path: out/
-          retention-days: 7
-
-  graphhopper:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        with:
-          distribution: temurin
-          java-version: '21'
-      - name: Map copy and journeys
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          pip install -q osmium numpy
-          bash tools/scorecard/fetch_map.sh roads
-          rm data/uk.osm.pbf
-          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
-      - name: Build GraphHopper (car, contraction hierarchies)
-        run: |
-          mkdir -p out
-          v="$GRAPHHOPPER_VERSION"
-          curl -sfL -o gh.jar "https://github.com/graphhopper/graphhopper/releases/download/$v/graphhopper-web-$v.jar" \
-            || curl -sfL -o gh.jar "https://repo1.maven.org/maven2/com/graphhopper/graphhopper-web/$v/graphhopper-web-$v.jar"
-          curl -sfL -o gh.yml "https://raw.githubusercontent.com/graphhopper/graphhopper/$v/config-example.yml"
-          start=$(date +%s)
-          java -Xmx12g -Ddw.graphhopper.datareader.file=data/roads.osm.pbf -Ddw.graphhopper.graph.location=data/gh -jar gh.jar import gh.yml 2>&1 | tail -5
-          echo "{\"graphhopper_build_s\": $(( $(date +%s) - start ))}" > out/graphhopper_build.json
-          nohup java -Xmx8g -Ddw.graphhopper.datareader.file=data/roads.osm.pbf -Ddw.graphhopper.graph.location=data/gh -jar gh.jar server gh.yml > gh.log 2>&1 &
-          for i in $(seq 1 60); do curl -sf "http://localhost:8989/route?point=51.45,-2.58&point=51.456,-2.62&profile=car" >/dev/null && break; sleep 5; done
-          tail -3 gh.log
-      - name: Route journeys and test routes
-        run: |
-          set -o pipefail
-          python3 tools/scorecard/engines.py graphhopper http://localhost:8989 data/pairs.json out/graphhopper.json tools/scorecard/test_routes.json out/graphhopper_steps.json | tee out/graphhopper.txt
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sc-graphhopper
-          path: out/
-          retention-days: 7
-
-  valhalla-build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 240
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - name: Map copy (whole, so Valhalla knows the UK drives on the left)
-        run: |
-          sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo fallocate -l 12G /mnt/swap && sudo chmod 600 /mnt/swap && sudo mkswap /mnt/swap && sudo swapon /mnt/swap
-          bash tools/scorecard/fetch_map.sh
-      - name: Build Valhalla tiles
-        run: |
-          set -o pipefail
-          start=$(date +%s)
-          chmod -R a+rwX data
-          docker pull -q "$VALHALLA_IMAGE"
-          run() { docker run --rm -u root -v "$PWD/data:/data" "$VALHALLA_IMAGE" "$@"; }
-          run sh -c 'valhalla_build_config --mjolnir-tile-dir /data/tiles --mjolnir-tile-extract /data/tiles.tar --mjolnir-admin /data/admins.sqlite --mjolnir-concurrency 4 --service-limits-trace-max-shape 16000 > /data/valhalla.json'
-          run valhalla_build_admins -c /data/valhalla.json /data/uk.osm.pbf 2>&1 | tail -3
-          run valhalla_build_tiles -c /data/valhalla.json /data/uk.osm.pbf 2>&1 | tail -5
-          run valhalla_build_extract -c /data/valhalla.json -v 2>&1 | tail -3
-          mkdir -p vh && sudo mv data/tiles.tar data/valhalla.json data/admins.sqlite vh/
-          echo "{\"valhalla_build_s\": $(( $(date +%s) - start ))}" > vh/valhalla_build.json
-          ls -l vh
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sc-valhalla-tiles
-          path: vh/
-          retention-days: 2
-          compression-level: 0
-
-  valhalla:
-    needs: [valhalla-build, osrm]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 120
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: sc-valhalla-tiles
-          path: data
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with:
-          name: sc-osrm
-          path: osrm
-      - name: Journeys (same 1,000)
-        run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
-          pip install -q osmium numpy
-          bash tools/scorecard/fetch_map.sh roads
-          rm data/uk.osm.pbf
-          python3 tools/routing_core/journeys.py data/roads.osm.pbf data/pairs.json tune
-      - name: Start Valhalla
-        run: |
-          chmod -R a+rwX data
-          docker run -d --name valhalla -u root -p 8002:8002 -v "$PWD/data:/data" "$VALHALLA_IMAGE" valhalla_service /data/valhalla.json 1
-          for i in $(seq 1 60); do curl -sf -XPOST localhost:8002/route -d '{"locations":[{"lat":51.45,"lon":-2.58},{"lat":51.456,"lon":-2.62}],"costing":"auto"}' >/dev/null && break; sleep 5; done
-      - name: Route journeys and test routes; match the GPS traces
-        run: |
-          set -o pipefail
-          mkdir -p out
-          python3 tools/scorecard/engines.py valhalla http://localhost:8002 data/pairs.json out/valhalla.json tools/scorecard/test_routes.json out/valhalla_steps.json | tee out/valhalla.txt
-          python3 tools/scorecard/match_traces.py http://localhost:8002 osrm/traces out/matching_valhalla.json | tee -a out/valhalla.txt
-          cp data/valhalla_build.json out/
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: sc-valhalla
-          path: out/
+          name: sc-drive
+          path: |
+            emu-json/
+            emu-out/*.png
+            emu-out/drive-trace.csv
+            emu-out/start.txt
+            emu-out/app-files.txt
+            emu-out/ui.xml
           retention-days: 7
 
   score:
-    needs: [drivemate, osrm, graphhopper, valhalla]
-    if: always()
+    needs: [quick, drive]
+    if: always() && needs.quick.result == 'success' && needs.quick.outputs.has_reference == 'yes'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        continue-on-error: true
         with:
-          name: sc-drivemate
-          path: parts/sc-drivemate
+          name: sc-quick
+          path: in
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        if: needs.drive.result != 'skipped'
         continue-on-error: true
         with:
-          name: sc-osrm
-          path: parts/sc-osrm
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        continue-on-error: true
-        with:
-          name: sc-graphhopper
-          path: parts/sc-graphhopper
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        continue-on-error: true
-        with:
-          name: sc-valhalla
-          path: parts/sc-valhalla
-      - name: Score
+          name: sc-drive
+          path: drive
+      - name: Score and gate
         run: |
           pip install -q shapely numpy
-          mkdir -p in
-          for d in parts/sc-drivemate parts/sc-osrm parts/sc-graphhopper parts/sc-valhalla; do [ -d "$d" ] && cp -r "$d"/. in/ || echo "missing $d"; done
-          python3 - <<'PY'
-          import glob, json
-          builds = {}
-          for f in glob.glob("in/*_build.json"):
-              builds.update(json.load(open(f)))
-          json.dump(builds, open("in/engine_builds.json", "w"))
-          PY
-          python3 tools/scorecard/score.py in scorecard
+          mkdir -p in/emulator
+          cp drive/emu-json/*.json in/emulator/ 2>/dev/null || true
+          set +e
+          python3 tools/scorecard/score.py in scorecard tools/scorecard/floors.json
+          status=$?
           cat scorecard/scorecard.md >> "$GITHUB_STEP_SUMMARY"
           head -40 scorecard/fixes.md >> "$GITHUB_STEP_SUMMARY"
+          exit $status
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
         with:
           name: scorecard
-          path: |
-            scorecard/
-            in/traces/
-            in/*_steps.json
-            in/matching_*.json
+          path: scorecard/
           retention-days: 30

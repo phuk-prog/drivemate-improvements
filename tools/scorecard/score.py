@@ -159,8 +159,58 @@ def fmt(v, unit=""):
     return "not measured" if v is None else f"{v}{unit}"
 
 
+def key_numbers(card):
+    """The numbers the gate holds: name -> (value, 'higher' or 'lower' is better)."""
+    n = {}
+    r = card.get("routing") or {}
+    if r:
+        n["routed_pct"] = (r["drivemate"]["routed_pct"], "higher")
+        n["outliers"] = (r["drivemate_outliers"], "lower")
+        for e in ENGINES:
+            if e in r:
+                n[f"same_route_as_{e}_pct"] = (r[e]["drivemate_same_route_pct"], "higher")
+    g = card.get("guidance") or {}
+    if g:
+        n["turns_missed"] = (sum(row[e]["missed_by_drivemate"] for row in g.values() for e in ENGINES if e in row), "lower")
+        n["routes_ok"] = (sum(1 for row in g.values() if row["drivemate"]["ok"]), "higher")
+    for k, v in (card.get("emulator") or {}).items():
+        if v.get("app") != "drivemate":
+            continue
+        dr = v.get("drive") or {}
+        n[f"{k}:not_closed"] = (0 if v.get("closed") else 1, "higher")
+        if v.get("pss_max_mb") is not None:
+            n[f"{k}:memory_max_mb"] = (v["pss_max_mb"], "lower")
+        if dr.get("placed_pct") is not None:
+            n[f"{k}:placed_pct"] = (dr["placed_pct"], "higher")
+        if dr.get("reroute_s") is not None:
+            n[f"{k}:reroute_s"] = (dr["reroute_s"], "lower")
+    return n
+
+
+# Small changes are noise, not regressions: memory may move 10%, a reroute 3 s, percentages 0.5 points.
+SLACK = {"memory_max_mb": lambda f: f * 0.10, "reroute_s": lambda f: 3.0, "pct": lambda f: 0.5}
+
+
+def gate(card, floors_path, out):
+    now = key_numbers(card)
+    json.dump({k: v[0] for k, v in now.items()}, open(os.path.join(out, "floors-proposed.json"), "w"), indent=1, sort_keys=True)
+    if not floors_path or not os.path.exists(floors_path):
+        return []
+    floors = json.load(open(floors_path))
+    worse = []
+    for k, floor in floors.items():
+        if k not in now:
+            continue
+        value, better = now[k]
+        slack = next((fn(floor) for tag, fn in SLACK.items() if tag in k), 0)
+        if (better == "higher" and value < floor - slack) or (better == "lower" and value > floor + slack):
+            worse.append(f"{k}: {value} (floor {floor})")
+    return worse
+
+
 def main():
     d, out = sys.argv[1:3]
+    floors_path = sys.argv[3] if len(sys.argv) > 3 else None
     os.makedirs(out, exist_ok=True)
     r = routing(d)
     route_res, outliers = r if r else (None, [])
@@ -200,9 +250,17 @@ def main():
             md.append(f"| {name} | {v['placed_pct']}% | {fmt((dmm.get(name) or {}).get('placed_pct'), '%')} |")
         md.append("")
     if card["emulator"]:
-        md += ["## Emulator replays", ""] + [f"- **{k}:** {json.dumps(v)[:400]}" for k, v in card["emulator"].items()] + [""]
+        md += ["## Emulator replays", "",
+               "| App | Trace | Cold start | Closed | Memory max | CPU per hour | Janky UI frames | Car placed within 7 m | Reroute | Prompts |",
+               "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for k, v in card["emulator"].items():
+            dr = v.get("drive") or {}
+            md.append(f"| {v.get('app')} | {v.get('trace')} | {fmt(v.get('cold_start_ms'), ' ms')} | {'yes' if v.get('closed') else 'no'} | "
+                      f"{fmt(v.get('pss_max_mb'), ' MB')} | {fmt(v.get('cpu_s_per_hour'), ' s')} | {fmt(v.get('ui_janky_pct'), '%')} | "
+                      f"{fmt(dr.get('placed_pct'), '%')} | {fmt(dr.get('reroute_s'), ' s')} | {fmt(dr.get('prompt_count'))} |")
+        md.append("")
     else:
-        md += ["## Emulator replays", "", "Not measured in this run.", ""]
+        md += ["## Emulator replays", "", "Not run: no app code changed.", ""]
     open(os.path.join(out, "scorecard.md"), "w").write("\n".join(md))
 
     fixes = ["# Gaps to fix, worst first", "", "## Routes where every comparison engine agrees and DriveMate differs", ""]
@@ -214,7 +272,11 @@ def main():
                 if e in row and row[e]["missed_by_drivemate"]:
                     fixes.append(f"- {rid}: {row[e]['missed_by_drivemate']} turns from {e} with no DriveMate instruction within 40 m")
     open(os.path.join(out, "fixes.md"), "w").write("\n".join(fixes) + "\n")
-    print("\n".join(md))
+    worse = gate(card, floors_path, out)
+    gate_md = ["## Gate", ""] + ([f"- Worse than the floor: {w}" for w in worse] or ["- No score is worse than its floor."])
+    open(os.path.join(out, "scorecard.md"), "a").write("\n".join(gate_md) + "\n")
+    print("\n".join(md + gate_md))
+    sys.exit(1 if worse else 0)
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ app="$root/app/src/main/java/com/drivemate/app"
 here="$root/tools/scorecard/java"
 json="${ORG_JSON_JAR:-}"
 if [ -z "$json" ]; then
-  json="$(find "$HOME/.gradle" -name 'json-2*.jar' -path '*org.json*' 2>/dev/null | head -1)"
+  json="$(find "$HOME/.gradle" -name "json-2*.jar" -path "*org.json*" 2>/dev/null | head -1 || true)"
 fi
 if [ -z "$json" ]; then
   json="$(mktemp -d)/json.jar"
