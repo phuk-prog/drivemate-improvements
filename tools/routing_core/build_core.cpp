@@ -172,7 +172,9 @@ static void add(vector<Arc> &list, const Arc &a) {
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) { fprintf(stderr, "usage: build_core ROADS.sqlite OUT.dmcore\n"); return 2; }
+    if (argc != 3 && !(argc == 4 && std::string(argv[3]) == "--format3")) {
+        fprintf(stderr, "usage: build_core ROADS.sqlite OUT.dmcore [--format3]\n"); return 2;
+    }
     began = now();
     if (sqlite3_open_v2(argv[1], &db, SQLITE_OPEN_READONLY, 0) != SQLITE_OK) return 1;
 
