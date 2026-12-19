@@ -149,6 +149,25 @@ jobs:
               print(f"  {k}: release 5 found a route, new build did not ({new.get(k, {}).get('error')})")
           PY
           cat out/vs-release5.txt >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY' | tee out/missing-ways.txt
+          import numpy as np, struct
+          def way_ids(path):
+              with open(path, "rb") as f:
+                  head = f.read(56)
+                  fmt = head[:8].decode()
+                  seg, pts, ways = struct.unpack_from("<3I", head, 8)
+                  start = (56 if fmt == "DMCORE04" else 44) + (seg + 1) * 20 + pts * (12 if fmt == "DMCORE04" else 16)
+                  f.seek(start)
+                  return set(np.frombuffer(f.read(ways * 8), dtype="<i8").tolist()), seg, pts
+          old, os_, op = way_ids("data/release5.dmcore")
+          new, ns, np_ = way_ids("data/uk.dmcore")
+          gone, added = sorted(old - new), sorted(new - old)
+          print(f"segments release 5 {os_}, new {ns}; points {op} -> {np_}")
+          print(f"ways in release 5 only: {len(gone)}; ways in new build only: {len(added)}")
+          print("release 5 only (first 60):", " ".join(map(str, gone[:60])))
+          print("new only (first 60):", " ".join(map(str, added[:60])))
+          PY
+          cat out/missing-ways.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the routing files (by hand only)
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
