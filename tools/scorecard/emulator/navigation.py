@@ -41,6 +41,9 @@ def action(root, app, routing):
         return button(root, ["wait"], "android")
     setup = {"drivemate": [], "osmand": ["keep active", "skip download", "skip", "not now", "got it", "close"],
              "organicmaps": ["download", "use current position", "current location", "continue", "next", "got it", "ok", "yes"]}[app]
+    # This is the safety reminder shown after selecting Start, on a disposable simulator.
+    if routing and app == "organicmaps" and any("when following the route, please keep in mind" in s for s in words):
+        return button(root, ["accept"], PACKAGES[app])
     if routing:
         setup = ["start navigation", "start", "go", "drive", "resume navigation"] + setup
     return button(root, setup, PACKAGES[app])
