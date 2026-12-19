@@ -8,8 +8,8 @@ android {
         applicationId 'com.drivemate.android'
         minSdk 26
         targetSdk 34
-        versionCode 200053
-        versionName '2.3.26'
+        versionCode 200054
+        versionName '2.4.0'
     }
     // The map/zoom test variant installs alongside stable DriveMate.
     // The signed release variant retains the established update-compatible ID.
