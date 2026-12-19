@@ -27,7 +27,7 @@ jobs:
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool
           pip install -q osmium
           osmium --version | head -1
-          bash tools/scorecard/fetch_map.sh roads
+          bash tools/routing_core/diagnose/fetch_map.sh roads
       - name: Look at the missing roads
         run: |
           python3 tools/routing_core/diagnose/why_missing.py data/roads.osm.pbf data/uk.osm.pbf tools/routing_core/diagnose/missing_sample.txt | tee why.txt
