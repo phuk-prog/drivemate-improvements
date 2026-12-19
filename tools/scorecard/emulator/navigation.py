@@ -35,10 +35,10 @@ def button(root, words, package):
 
 
 def action(root, app, routing):
-    # Wait on a hung launcher only. Never dismiss an ANR or crash of the app being measured.
+    # Only dismiss the hung Pixel Launcher in the disposable emulator, never the app under test.
     words = {s for n in root.iter("node") for s in labels(n)}
-    if any("launcher" in s and "responding" in s for s in words):
-        return button(root, ["wait"], "android")
+    if any("pixel launcher" in s and "responding" in s for s in words):
+        return button(root, ["close app", "wait"], "android")
     setup = {"drivemate": [], "osmand": ["keep active", "skip download", "skip", "not now", "got it", "close"],
              "organicmaps": ["download", "use current position", "current location", "continue", "next", "got it", "ok", "yes"]}[app]
     # This is the safety reminder shown after selecting Start, on a disposable simulator.

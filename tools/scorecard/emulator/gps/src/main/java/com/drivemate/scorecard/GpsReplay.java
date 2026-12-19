@@ -10,6 +10,7 @@ import android.os.SystemClock;
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
+import java.nio.file.Files;
 import java.util.ArrayList;
 
 /** Play an artificial 1 Hz route on the API 34 test emulator, independent of host-side diagnostics. */
@@ -61,6 +62,12 @@ public final class GpsReplay extends Instrumentation {
                 fixes++;
             }
             SystemClock.sleep(1000);
+            File dir = getContext().getFilesDir();
+            Files.write(new File(dir, "finished").toPath(), "ready".getBytes());
+            File release = new File(dir, "release");
+            long deadline = SystemClock.elapsedRealtime() + 45000;
+            while (!release.exists() && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(100);
+            if (!release.exists()) throw new IllegalStateException("No final emulator position");
             result.putString("replay", rows.size() + "," + fixes + "," + maxLag);
             status = Activity.RESULT_OK;
         } catch (Exception e) {

@@ -7,6 +7,11 @@ set -euo pipefail
 app="$1"; trace="$2"; out="$3"
 here="$(cd "$(dirname "$0")" && pwd)"
 mkdir -p "$out"
+[ "$(adb shell getprop ro.kernel.qemu | tr -d '\r')" = 1 ] || { echo "Use a disposable emulator"; exit 1; }
+# The launcher raises its own ANR on slower CI hosts. No launcher is needed for explicit intents.
+if adb shell pm path com.google.android.apps.nexuslauncher | grep -q '^package:'; then
+  adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher || adb shell am force-stop com.google.android.apps.nexuslauncher
+fi
 case "$app" in
   drivemate)   pkg=com.drivemate.android.mapzoom; activity=com.drivemate.app.MainActivity ;;
   osmand)      pkg=net.osmand.plus;               activity= ;;
@@ -56,7 +61,7 @@ python3 "$here/navigation.py" "$app" "$out" "$lat0" "$lon0" "$lat1" "$lon1"
 adb shell dumpsys gfxinfo "$pkg" reset >/dev/null
 
 # --- the drive ----------------------------------------------------------------------------------------------------
-python3 "$here/feed.py" "$pkg" "$trace" "$out" 0 "${MAX_SECONDS:-2700}"
+python3 "$here/feed.py" "$pkg" "$trace" "$out" 0 "${MAX_SECONDS:-5400}"
 sleep 20
 adb exec-out screencap -p > "$out/99-end.png"
 

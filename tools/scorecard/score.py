@@ -15,7 +15,8 @@ import os
 import statistics
 import sys
 
-ENGINES = ["osrm", "graphhopper", "valhalla"]
+from checks import COMPARISONS, ENGINES, ROUTES, TRACES, check_replay, check_rows, require
+from pathlib import Path
 SAMPLE_M, NEAR_M, SAME = 50.0, 20.0, 0.90
 TURNS = {"turn", "end of road", "fork", "on ramp", "off ramp", "roundabout", "rotary", "exit roundabout", "merge"}
 
@@ -55,8 +56,9 @@ def routing(d):
     dm = load(d, "drivemate_journeys.json")
     if not dm:
         return None
+    check_rows(dm["rows"], load(d, "pairs.json"), "DriveMate")
     dm = {r["id"]: r for r in dm["rows"]}
-    eng = {e: {r["id"]: r for r in load(d, f"{e}.json")["rows"]} for e in ENGINES if load(d, f"{e}.json")}
+    eng = {e: {r["id"]: r for r in load(d, f"{e}.json")["rows"]} for e in ENGINES}
     res = {"journeys": len(dm), "drivemate": {"routed_pct": round(100 * sum(r["ok"] for r in dm.values()) / len(dm), 2),
                                              "median_ms": median([r["ms"] for r in dm.values() if r["ok"]])}}
     pair = {}
@@ -122,6 +124,7 @@ def guidance(d):
     dm = load(d, "drivemate_steps.json")
     if not dm:
         return None
+    require(set(dm) == set(ROUTES), "Incomplete DriveMate guidance")
     out = {}
     for rid, r in dm.items():
         row = {"drivemate": {"ok": r.get("ok"), "distance_m": round(r.get("distance_m", 0)),
@@ -159,32 +162,51 @@ RANKED = [("cold_start_ms", "Cold start", " ms"), ("pss_max_mb", "Memory at most
           ("cpu_s_per_hour", "CPU per hour of driving", " s"), ("ui_janky_pct", "Janky UI frames", "%")]
 
 
+def interrupted(v):
+    return bool(v.get("closed") or v.get("restarted") or v.get("fatal_exceptions"))
+
+
 def ranking(emu):
-    """DriveMate against the comparison apps, on the traces every app drove: averages, and DriveMate's place."""
-    by_app = {}
+    """Rank only complete, identical replays. Omit a metric if any corresponding value is absent."""
+    apps = ("drivemate", *COMPARISONS)
+    by_app = {a: {} for a in apps}
     for v in emu.values():
-        by_app.setdefault(v.get("app"), {})[v.get("trace")] = v
-    if "drivemate" not in by_app or len(by_app) < 2:
-        return []
-    common = set.intersection(*(set(t) for t in by_app.values()))
+        if v.get("app") in apps:
+            by_app[v["app"]][v["trace"]] = v
+    common = sorted(by_app["drivemate"])
     if not common:
-        return ["## Ranking", "", "No trace was driven by every app in this run.", ""]
-    apps = sorted(by_app, key=lambda a: a != "drivemate")
-    md = ["## Ranking against the comparison apps", "", f"Averages over the {len(common)} traces every app drove; lower is better.", "",
+        return []
+    for t in common:
+        row = [by_app[a].get(t, {}) for a in apps]
+        if not all(v.get("valid") and v.get("trace_sha256") for v in row) or len({v["trace_sha256"] for v in row}) != 1:
+            return ["## Ranking", "", "Unmeasured until every app has completed the same valid traces.", ""]
+    md = ["## Ranking against the comparison apps", "",
+          f"Compared on {len(common)} identical drives. Resource figures are means. Lower is better.", "",
           "| Measure | " + " | ".join(apps) + " | DriveMate's place |", "| --- |" + " --- |" * (len(apps) + 1)]
-    closes = {a: sum(1 for t in common if by_app[a][t].get("closed")) for a in apps}
-    md.append("| Closed during a drive | " + " | ".join(str(closes[a]) for a in apps) +
+    closes = {a: sum(interrupted(by_app[a][t]) for t in common) for a in apps}
+    md.append("| Closed, restarted or crashed | " + " | ".join(str(closes[a]) for a in apps) +
               f" | {1 + sum(closes[a] < closes['drivemate'] for a in apps)} of {len(apps)} |")
     for key, label, unit in RANKED:
-        avg = {}
-        for a in apps:
-            vals = [by_app[a][t].get(key) for t in common if by_app[a][t].get(key) is not None]
-            avg[a] = round(sum(vals) / len(vals), 1) if vals else None
-        if avg["drivemate"] is None:
+        if any(by_app[a][t].get(key) is None for a in apps for t in common):
             continue
-        place = 1 + sum(1 for a in apps if avg[a] is not None and avg[a] < avg["drivemate"])
-        md.append(f"| {label} | " + " | ".join(fmt(avg[a], unit) for a in apps) + f" | {place} of {sum(v is not None for v in avg.values())} |")
+        avg = {a: round(statistics.mean(by_app[a][t][key] for t in common), 1) for a in apps}
+        place = 1 + sum(avg[a] < avg["drivemate"] for a in apps)
+        md.append(f"| {label} | " + " | ".join(fmt(avg[a], unit) for a in apps) + f" | {place} of {len(apps)} |")
     return md + [""]
+
+
+def check_inputs(d, card, expected):
+    require(card["routing"] and card["guidance"], "Missing route or guidance results")
+    require(len(expected) == len(set(expected)) and set(expected) <= set(TRACES), "Invalid trace selection")
+    mine = {k: v for k, v in (card["emulator"] or {}).items() if v.get("app") == "drivemate"}
+    require(set(mine) == {f"drivemate-{t}" for t in expected}, "Missing or unexpected DriveMate replays")
+    if expected:
+        require(set(card["screen"]) == {"home", "preview", "driving"}, "Missing UI evidence")
+        meta = {m["trace"]: m for m in card["traces"]}
+        for t in expected:
+            v = mine[f"drivemate-{t}"]
+            check_replay(v, "drivemate", t, Path(d, "traces", t + ".csv").read_text(), meta[t])
+            require(v.get("pss_max_mb") is not None, f"Missing memory measurements for {t}")
 
 
 def screens(d):
@@ -234,10 +256,10 @@ def key_numbers(card):
         n["turns_missed"] = (sum(row[e]["missed_by_drivemate"] for row in g.values() for e in ENGINES if e in row), "lower")
         n["routes_ok"] = (sum(1 for row in g.values() if row["drivemate"]["ok"]), "higher")
     for k, v in (card.get("emulator") or {}).items():
-        if v.get("app") != "drivemate":
+        if v.get("app") != "drivemate" or not v.get("valid"):
             continue
         dr = v.get("drive") or {}
-        n[f"{k}:not_closed"] = (0 if v.get("closed") else 1, "higher")
+        n[f"{k}:not_closed"] = (0 if interrupted(v) else 1, "higher")
         if v.get("pss_max_mb") is not None:
             n[f"{k}:memory_max_mb"] = (v["pss_max_mb"], "lower")
         if dr.get("placed_pct") is not None:
@@ -253,13 +275,17 @@ SLACK = {"memory_max_mb": lambda f: f * 0.10, "reroute_s": lambda f: 3.0, "pct":
 
 def gate(card, floors_path, out):
     now = key_numbers(card)
-    json.dump({k: v[0] for k, v in now.items()}, open(os.path.join(out, "floors-proposed.json"), "w"), indent=1, sort_keys=True)
+    if set(card["expected"]) == set(TRACES):
+        Path(out, "floors-proposed.json").write_text(json.dumps({k: v[0] for k, v in now.items()}, indent=1, sort_keys=True) + "\n")
     if not floors_path or not os.path.exists(floors_path):
         return []
-    floors = json.load(open(floors_path))
+    floors = json.loads(Path(floors_path).read_text())
     worse = []
     for k, floor in floors.items():
+        if k.startswith("drivemate-") and k.split(":")[0][len("drivemate-"):] not in card["expected"]:
+            continue
         if k not in now:
+            worse.append(f"{k} was not measured")
             continue
         value, better = now[k]
         slack = next((fn(floor) for tag, fn in SLACK.items() if tag in k), 0)
@@ -276,23 +302,25 @@ def main():
     route_res, outliers = r if r else (None, [])
     card = {"routing": route_res, "guidance": guidance(d), "matching": matching(d), "emulator": emulator(d),
             "traces": load(d, "traces.json"), "engine_builds": load(d, "engine_builds.json")}
-    json.dump(card, open(os.path.join(out, "scorecard.json"), "w"), indent=1)
 
     emu = card["emulator"] or {}
     mine = {v.get("trace"): v for v in emu.values() if v.get("app") == "drivemate"}
     card["screen"] = screens(d)
+    card["expected"] = json.loads(os.environ["EXPECTED_TRACES"]) if "EXPECTED_TRACES" in os.environ else sorted(mine)
+    check_inputs(d, card, card["expected"])
+    Path(out, "scorecard.json").write_text(json.dumps(card, indent=1))
     md = ["# DriveMate scorecard", "", "Answers to the questions a driver asks, most important first.", ""]
 
     md += ["## 1. Does it stay open?", ""]
     if mine:
-        md += ["| Trace | Driven | Closed | Crashes | Memory at most |", "| --- | --- | --- | --- | --- |"]
-        md += [f"| {t} | {fmt(v.get('seconds_played'), ' s')} | {'yes' if v.get('closed') else 'no'} | {fmt(v.get('fatal_exceptions'))} | {fmt(v.get('pss_max_mb'), ' MB')} |"
+        md += ["| Trace | Driven | Interrupted | Crashes | Memory at most |", "| --- | --- | --- | --- | --- |"]
+        md += [f"| {t} | {fmt(v.get('seconds_played'), ' s')} | {'yes' if interrupted(v) else 'no'} | {fmt(v.get('fatal_exceptions'))} | {fmt(v.get('pss_max_mb'), ' MB')} |"
                for t, v in sorted(mine.items())]
     else:
         md += ["Not driven in this run: no app code changed."]
     md.append("")
 
-    md += ["## 2. Does it know where I am?", "", "Share of fixes where the car is shown within 7 m of where it really was.", "",
+    md += ["## 2. Does it know where I am?", "", "Within 7 m of the simulated car. Valhalla uses the entire trace. DriveMate uses confident fixes near the original route before departure, so the percentages cannot be ranked.", "",
            "| Trace | Valhalla (reference) | DriveMate |", "| --- | --- | --- |"]
     vm = (card["matching"] or {}).get("valhalla") or {}
     for name in sorted(set(vm) | set(mine)):
@@ -312,13 +340,14 @@ def main():
                     md.append(f"| | {e} | {x['distance_m']} m | {round(100 * x['same_route'])}% | {x['turns']} | {x['roundabout_exits']} | {x['missed_by_drivemate']} | {x['extra_in_drivemate']} |")
     spoken = [(t, p) for t, v in sorted(mine.items()) for p in ((v.get("drive") or {}).get("prompts") or []) if p.get("metres_before") is not None]
     if spoken:
-        md += ["", "Spoken prompts on the drives (distance to the manoeuvre when spoken):", ""]
+        md += ["", "Confirmed voice playback and estimated distance to the next original route instruction", ""]
         md += [f"- {t}: {p['metres_before']} m, \"{p['text'][:80]}\"" for t, p in spoken[:40]]
     md.append("")
 
     md += ["## 4. Does it recover when I go wrong?", ""]
+    md += ["An off-route match is a proxy. The trace records only the first route, so a different initial route can also trigger this measure.", ""]
     wrong = {t: v for t, v in mine.items() if "wrong" in t}
-    md += [f"- {t}: " + ("rerouted in " + fmt((v.get('drive') or {}).get('reroute_s'), ' s') if (v.get('drive') or {}).get('rerouted') else "did not reroute") for t, v in sorted(wrong.items())] or ["Not driven in this run."]
+    md += [f"- {t}: " + ("matched away from the original route after " + fmt(v["drive"]["reroute_s"], " s") if v["drive"].get("rerouted") else "no recovery time measured") for t, v in sorted(wrong.items())] or ["Not driven in this run."]
     md.append("")
 
     md += ["## 5. Does it take a sensible route?", ""]
@@ -368,7 +397,8 @@ def main():
                     fixes.append(f"- {rid}: {row[e]['missed_by_drivemate']} turns from {e} with no DriveMate instruction within 40 m")
     open(os.path.join(out, "fixes.md"), "w").write("\n".join(fixes) + "\n")
     worse = gate(card, floors_path, out)
-    gate_md = ["## Gate", ""] + ([f"- Worse than the floor: {w}" for w in worse] or ["- No score is worse than its floor."])
+    status = "All required measurements are within their floors." if floors_path and load(".", floors_path) else "Baseline run. No floors set yet."
+    gate_md = ["", "## Gate", ""] + ([f"- {w}" for w in worse] or [status])
     open(os.path.join(out, "scorecard.md"), "a").write("\n".join(gate_md) + "\n")
     print("\n".join(md + gate_md))
     sys.exit(1 if worse else 0)

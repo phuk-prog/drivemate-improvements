@@ -56,9 +56,11 @@ def main():
     package = ["adb", "shell", "appops", "set", driver, "android:mock_location"]
     subprocess.run(["adb", "install", "-r", "-t", "gps.apk"], check=True)
     data = "".join(",".join(r[k] for k in ("t", "lat", "lon", "acc", "speed", "bearing", "fix")) + "\n" for r in rows)
-    subprocess.run(["adb", "shell", "-T", f"run-as {driver} sh -c 'mkdir -p files && cat > files/trace.csv'"],
+    subprocess.run(["adb", "shell", "-T", f"run-as {driver} sh -c 'mkdir -p files && rm -f files/finished files/release && cat > files/trace.csv'"],
                    input=data, text=True, check=True)
     samples, shots = [], 0
+    last = next(row for row in reversed(rows) if row["fix"] == "1")
+    returned = False
     p = pid(pkg)
     cpu0 = cpu_seconds(p) if p else None
     subprocess.run(package + ["allow"], check=True)
@@ -72,11 +74,19 @@ def main():
                 if elapsed > len(rows) * 1.5 + 90:
                     process.kill()
                     raise TimeoutError("Emulator GPS replay stalled")
-                if elapsed >= len(samples)*30:
+                # Move the underlying emulator GPS while test fixes still mask it. Removing the
+                # test provider must not send a driver who just arrived back to the origin.
+                if elapsed >= len(rows) - 3 and not returned and "ready" in adb(
+                        "shell", f"run-as {driver} cat files/finished"):
+                    subprocess.run(["adb", "emu", "geo", "fix", last["lon"], last["lat"], "60", "12", "0"],
+                                   timeout=15, check=True)
+                    subprocess.run(["adb", "shell", f"run-as {driver} touch files/release"], check=True)
+                    returned = True
+                if elapsed >= len(samples)*30 and elapsed < len(rows):
                     now = pid(pkg)
                     samples.append({"s": round(elapsed, 1), "running": bool(now), "pid_changed": bool(now and now != p),
                                     "pss_kb": pss_kb(pkg) if now else None, "cpu_s": cpu_seconds(now) if now else None})
-                if elapsed >= shots*120:
+                if elapsed >= shots*120 and elapsed < len(rows):
                     name = f"shot{shots:03d}.png"
                     adb("shell", "screencap", "-p", "/data/local/tmp/" + name)
                     adb("pull", "/data/local/tmp/" + name, os.path.join(out, name))
@@ -88,7 +98,7 @@ def main():
     wall = time.monotonic() - t0
     print(output)
     m = re.search(r"replay=(\d+),(\d+),(\d+)", output)
-    if not m or "INSTRUMENTATION_CODE: -1" not in output or int(m[1]) != len(rows) or int(m[2]) != sum(int(r["fix"]) for r in rows):
+    if not returned or not m or "INSTRUMENTATION_CODE: -1" not in output or int(m[1]) != len(rows) or int(m[2]) != sum(int(r["fix"]) for r in rows):
         raise RuntimeError("GPS delivery incomplete")
     end = pid(pkg)
     cpu1 = cpu_seconds(end) if end and end == p else None

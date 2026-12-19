@@ -21,7 +21,7 @@ on:
   push:
     branches: [stage0/scorecard, stage1/stays-open]
     paths:
-      - 'tools/scorecard/**'
+      - 'tools/scorecard/reference/**'
       - '.github/workflows/scorecard.yml'
 
 permissions:
@@ -45,22 +45,24 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Test replay and scorecard checks
+        run: python3 -m unittest discover -s tools/scorecard/tests
       - name: What to check
         id: plan
         run: |
           tag=$(python3 -c "import json;print(json.load(open('tools/routing_core/snapshot.json'))['source_tag'])")
           ref="tools/scorecard/reference/$tag.json.gz"
           if [ -s "$ref" ]; then echo "has_reference=yes" >> "$GITHUB_OUTPUT"
-          else echo "has_reference=no" >> "$GITHUB_OUTPUT"; echo "Unmeasured. No reference for $tag." >> "$GITHUB_STEP_SUMMARY"; fi
+          else echo "::error::Missing comparison reference for $tag"; exit 1; fi
           echo "ref=$ref" >> "$GITHUB_OUTPUT"
           depth="${{ inputs.depth }}"
           # Bootstrap the baseline before manual dispatch is available on the default branch.
-          if [ "$GITHUB_EVENT_NAME" = push ] && ! git diff --quiet HEAD^ HEAD -- "$ref"; then depth=deep; fi
+          if [ "$GITHUB_EVENT_NAME" = push ] && ! git diff --diff-filter=A --quiet HEAD^ HEAD -- "$ref"; then depth=deep; fi
           if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || [ "$depth" = deep ]; then drive=yes
           elif [ "${{ github.event_name }}" = pull_request ]; then
-            git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -q '^app/src/main/' && drive=yes || drive=no
+            git diff --quiet "origin/$GITHUB_BASE_REF...HEAD" -- app/src/main/ && drive=no || drive=yes
           else
-            git diff --name-only HEAD~1 HEAD | grep -q '^app/src/main/' && drive=yes || drive=no
+            git diff --quiet HEAD^ HEAD -- app/src/main/ && drive=no || drive=yes
           fi
           echo "drive=$drive" | tee -a "$GITHUB_OUTPUT"
           if [ "$depth" = deep ]; then
@@ -136,11 +138,16 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Debug APK
-        run: ./gradlew --no-daemon -q :app:assembleDebug && cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
+        run: |
+          ./gradlew --no-daemon -q :app:assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
+          bash tools/scorecard/emulator/build_gps.sh
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: sc-apk
-          path: drivemate.apk
+          path: |
+            drivemate.apk
+            gps.apk
           retention-days: 2
 
   drive:
@@ -186,7 +193,7 @@ jobs:
         if: always()
         run: |
           mkdir -p emu-json
-          python3 tools/scorecard/emulator/emulator_score.py drivemate ref/traces/${{ matrix.trace }}.csv emu-out emu-json/drivemate-${{ matrix.trace }}.json || true
+          python3 tools/scorecard/emulator/emulator_score.py drivemate ref/traces/${{ matrix.trace }}.csv emu-out emu-json/drivemate-${{ matrix.trace }}.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
@@ -198,6 +205,13 @@ jobs:
             emu-out/start.txt
             emu-out/app-files.txt
             emu-out/ui*.xml
+            emu-out/feed.json
+            emu-out/navigation.json
+            emu-out/services.txt
+            emu-out/state.txt
+            emu-out/fatal.txt
+            emu-out/gfxinfo.txt
+            emu-out/meminfo-end.txt
           retention-days: 7
 
   score:
@@ -210,19 +224,22 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        continue-on-error: true
         with:
           pattern: sc-*
           path: parts
       - name: Score in driver order and gate
         env:
+          EXPECTED_TRACES: ${{ needs.prepare.outputs.drive == 'yes' && needs.prepare.outputs.traces || '[]' }}
           REFERENCE: ${{ needs.prepare.outputs.ref }}
         run: |
-          pip install -q shapely numpy
+          pip install -q "shapely>=2,<3" numpy
           python3 tools/scorecard/reference.py unpack "$REFERENCE" in
           cp parts/sc-route/*.json parts/sc-guidance/*.json in/ 2>/dev/null || true
           find parts -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; 2>/dev/null || true
-          for page in home preview driving; do find parts -path '*sc-drive-*' -name "ui-$page.xml" | head -1 | xargs -r -I{} cp {} "in/ui-$page.xml"; done
+          first=$(python3 -c "import os,json;print(next(iter(json.loads(os.environ['EXPECTED_TRACES'])), ''))")
+          if [ -n "$first" ]; then
+            for page in home preview driving; do cp "parts/sc-drive-$first/emu-out/ui-$page.xml" in/; done
+          fi
           set +e
           python3 tools/scorecard/score.py in scorecard tools/scorecard/floors.json
           status=$?

@@ -13,7 +13,7 @@ import math
 import os
 import sys
 
-ENGINES = ["osrm", "graphhopper", "valhalla"]
+from checks import ENGINES, validate
 
 
 def simplify(points, tol_m=10.0):
@@ -49,13 +49,16 @@ def pack(src, out):
             ref[name[:-5]] = json.load(open(p))
     ref["trace_csv"] = {os.path.basename(f)[:-4]: open(f).read() for f in sorted(glob.glob(os.path.join(src, "traces", "*.csv")))}
     ref["apps"] = {os.path.basename(f)[:-5]: json.load(open(f)) for f in sorted(glob.glob(os.path.join(src, "emulator", "*.json")))}
+    validate(ref)
     with gzip.open(out, "wt") as f:
         json.dump(ref, f, separators=(",", ":"))
     print(f"{out}: {os.path.getsize(out)} bytes, engines {list(ref['engines'])}, {len(ref['trace_csv'])} traces, apps {list(ref['apps'])}")
 
 
 def unpack(path, dst):
-    ref = json.load(gzip.open(path, "rt"))
+    with gzip.open(path, "rt") as f:
+        ref = json.load(f)
+    validate(ref, require_apps=False)
     os.makedirs(os.path.join(dst, "traces"), exist_ok=True)
     os.makedirs(os.path.join(dst, "emulator"), exist_ok=True)
     json.dump(ref["pairs"], open(os.path.join(dst, "pairs.json"), "w"))
