@@ -143,7 +143,8 @@ final class NativeManeuvers {
                 else if(Math.abs(measured)<TurnBands.BEAR_FROM&&details!=null&&i<details.length&&details[i]!=null&&details[i].forkLeft!=details[i].forkRight){
                     TurnBands.Band keep=TurnBands.keep(details[i].forkRight);code=keep.code;message=keep.message;
                 }
-                else if(!target.isEmpty()&&!road(in).equals(target)){code="CONTINUE";message="Continue";}
+                // A new road name with no junction choice is not an instruction: the road simply changes name.
+                else if(!target.isEmpty()&&!road(in).equals(target)&&choices[i]>1){code="CONTINUE";message="Continue";}
                 else if(Math.abs(measured)<TurnBands.BEAR_FROM&&choices[i]>1&&lanesLeaveRoute(in)){
                     // Multi-lane road where some lanes turn off here: say which lanes keep you on the road.
                     code="STRAIGHT";message="Continue straight";target="";
