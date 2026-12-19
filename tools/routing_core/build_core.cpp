@@ -700,14 +700,29 @@ int main(int argc, char **argv) {
     setvbuf(o, iobuf.data(), _IOFBF, iobuf.size());
     auto u32 = [&](uint32_t v) { fwrite(&v, 4, 1, o); };
     auto u64 = [&](uint64_t v) { fwrite(&v, 8, 1, o); };
-    // Format 4 stores an arc in 12 bytes: target, weight, then (middle state + 1) in the low 25 bits and the avoid flags
-    // in the top 7 bits. It is used only when every state and flag fits; otherwise format 3 (16-byte arcs) is written.
+    // Format 4 is format 3 made smaller:
+    //  - an arc is 12 bytes: target, weight, then (middle state + 1) in the low 25 bits and the avoid flags in the top 7;
+    //  - a point is 12 bytes: latitude and longitude as 24-bit offsets (micro-degrees) from a base stored after the
+    //    counts, then the node id in 48 bits.
+    // It is written only when every state, flag, coordinate and node id fits; otherwise format 3 is written.
     bool packed = ns + 1 < (1u << 25) && !(argc > 3 && std::string(argv[3]) == "--format3");
     for (int side = 0; side < 2 && packed; side++)
         for (const auto &list : side ? upB : upF) for (const Arc &a : list) if (a.flags >= 128) { packed = false; break; }
-    say(std::string("format ") + (packed ? "DMCORE04 (12-byte arcs)" : "DMCORE03 (16-byte arcs)"));
+    int32_t baseLat = INT32_MAX, baseLon = INT32_MAX, topLat = INT32_MIN, topLon = INT32_MIN;
+    for (size_t i = 0; i < nc && packed; i++) {
+        const Chain &c = chains[sorted[i]];
+        for (uint32_t k = 0; k < c.n; k++) {
+            uint32_t v = geom[c.geom + k];
+            baseLat = std::min(baseLat, (int32_t)nodeLat[v]); topLat = std::max(topLat, (int32_t)nodeLat[v]);
+            baseLon = std::min(baseLon, (int32_t)nodeLon[v]); topLon = std::max(topLon, (int32_t)nodeLon[v]);
+            if (nodeId[v] < 0 || (uint64_t)nodeId[v] >= (1ull << 48)) packed = false;
+        }
+    }
+    if (packed && ((int64_t)topLat - baseLat >= (1 << 24) || (int64_t)topLon - baseLon >= (1 << 24))) packed = false;
+    say(std::string("format ") + (packed ? "DMCORE04 (12-byte arcs and points)" : "DMCORE03 (16-byte arcs and points)"));
     fwrite(packed ? "DMCORE04" : "DMCORE03", 1, 8, o);
     u32(nc); u32(geom.size()); u32(wayId.size()); u32(nf); u32(nb); u32(cellKey.size()); u32(cellSeg.size()); u32(CELL); u32(nx);
+    if (packed) { u32((uint32_t)baseLat); u32((uint32_t)baseLon); }
     // segment table, 20 bytes each
     uint32_t at = 0;
     for (size_t i = 0; i < nc; i++) {
@@ -717,11 +732,17 @@ int main(int argc, char **argv) {
         at += c.n;
     }
     u32(at); u32(0); u32(0); u32(0); u32(0);
-    for (size_t i = 0; i < nc; i++) {   // geometry, 16 bytes a point
+    for (size_t i = 0; i < nc; i++) {   // geometry, 16 bytes a point (12 in format 4)
         const Chain &c = chains[sorted[i]];
         for (uint32_t k = 0; k < c.n; k++) {
             uint32_t v = geom[c.geom + k];
-            u32((uint32_t)nodeLat[v]); u32((uint32_t)nodeLon[v]); u64((uint64_t)nodeId[v]);
+            if (packed) {
+                uint64_t id = (uint64_t)nodeId[v];
+                u64((uint64_t)(uint32_t)(nodeLat[v] - baseLat) | ((uint64_t)(uint32_t)(nodeLon[v] - baseLon) << 24) | (id << 48));
+                u32((uint32_t)(id >> 16));
+            } else {
+                u32((uint32_t)nodeLat[v]); u32((uint32_t)nodeLon[v]); u64((uint64_t)nodeId[v]);
+            }
         }
     }
     for (int64_t w : wayId) u64((uint64_t)w);

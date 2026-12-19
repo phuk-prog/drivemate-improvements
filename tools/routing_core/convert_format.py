@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""convert_format.py IN.dmcore OUT.dmcore 3|4: rewrite a routing core between format 3 (16-byte arcs) and format 4
-(12-byte arcs: target, weight, then (middle state + 1) in the low 25 bits and the avoid flags in the top 7 bits).
+"""convert_format.py IN.dmcore OUT.dmcore 3|4: rewrite a routing core between format 3 and format 4.
+Format 4: 12-byte arcs (target, weight, then (middle state + 1) in the low 25 bits and the avoid flags in the top 7)
+and 12-byte points (latitude and longitude as 24-bit offsets from a base stored after the counts, then a 48-bit node id).
 Every other byte is copied unchanged, so a 3 -> 4 -> 3 round trip gives back the identical file."""
 import struct
 import sys
@@ -20,7 +21,7 @@ def main(src, dst, want):
         states = seg * 2 + copies
         if want == 4 and states + 1 >= 1 << 25:
             sys.exit("too many states for format 4")
-        o.write(("DMCORE0%d" % want).encode() + head[8:])
+        base = struct.unpack("<2i", f.read(8)) if have == 4 else None
 
         def copy(n):
             while n:
@@ -30,7 +31,58 @@ def main(src, dst, want):
                 o.write(b)
                 n -= len(b)
 
-        copy((seg + 1) * 20 + pts * 16 + ways * 8 + copies * 4 + states * 4)
+        point_bytes = 16 if have == 3 else 12
+        start = f.tell() + (seg + 1) * 20
+        lat_lon_id = []
+        def points():
+            f.seek(start)
+            left = pts
+            while left:
+                n = min(left, CHUNK)
+                left -= n
+                if have == 3:
+                    a = np.frombuffer(f.read(16 * n), dtype="<u4").reshape(n, 4)
+                    lat, lon = a[:, 0].view("<i4").astype(np.int64), a[:, 1].view("<i4").astype(np.int64)
+                    nid = a[:, 2].astype(np.uint64) | (a[:, 3].astype(np.uint64) << np.uint64(32))
+                else:
+                    a = np.frombuffer(f.read(12 * n), dtype=np.uint8).reshape(n, 12)
+                    lo = a[:, :8].copy().view("<u8").ravel()
+                    hi = a[:, 8:].copy().view("<u4").ravel().astype(np.uint64)
+                    lat = (lo & np.uint64(0xFFFFFF)).astype(np.int64) + base[0]
+                    lon = ((lo >> np.uint64(24)) & np.uint64(0xFFFFFF)).astype(np.int64) + base[1]
+                    nid = (lo >> np.uint64(48)) | (hi << np.uint64(16))
+                yield lat, lon, nid
+        if want == 4:
+            lo_lat = lo_lon = 1 << 40
+            hi_lat = hi_lon = -(1 << 40)
+            for lat, lon, nid in points():
+                lo_lat, hi_lat = min(lo_lat, int(lat.min())), max(hi_lat, int(lat.max()))
+                lo_lon, hi_lon = min(lo_lon, int(lon.min())), max(hi_lon, int(lon.max()))
+                if (nid >= np.uint64(1 << 48)).any():
+                    sys.exit("node id does not fit format 4")
+            if hi_lat - lo_lat >= 1 << 24 or hi_lon - lo_lon >= 1 << 24:
+                sys.exit("area too large for format 4")
+        o.write(("DMCORE0%d" % want).encode() + head[8:])
+        if want == 4:
+            o.write(struct.pack("<2i", lo_lat, lo_lon))
+        f.seek(start - (seg + 1) * 20)
+        copy((seg + 1) * 20)
+        for lat, lon, nid in points():
+            if want == 3:
+                out = np.empty((len(lat), 4), dtype="<u4")
+                out[:, 0] = lat.astype("<i4").view("<u4")
+                out[:, 1] = lon.astype("<i4").view("<u4")
+                out[:, 2] = (nid & np.uint64(0xFFFFFFFF)).astype("<u4")
+                out[:, 3] = (nid >> np.uint64(32)).astype("<u4")
+            else:
+                lo = ((lat - lo_lat).astype(np.uint64) | ((lon - lo_lon).astype(np.uint64) << np.uint64(24))
+                      | (nid << np.uint64(48)))
+                out = np.empty((len(lat), 12), dtype=np.uint8)
+                out[:, :8] = lo.astype("<u8").view(np.uint8).reshape(-1, 8)
+                out[:, 8:] = (nid >> np.uint64(16)).astype("<u4").view(np.uint8).reshape(-1, 4)
+            o.write(out.tobytes())
+        f.seek(start + pts * point_bytes)
+        copy(ways * 8 + copies * 4 + states * 4)
         part_count_raw = f.read(4)
         o.write(part_count_raw)
         copy(struct.unpack("<I", part_count_raw)[0] * 4)

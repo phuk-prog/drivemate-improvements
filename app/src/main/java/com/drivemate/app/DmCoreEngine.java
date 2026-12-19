@@ -18,11 +18,21 @@ import java.util.*;
  * cell size, copies), then the segment table (first point, way, search ms, real ms, directions | avoid flags), the points
  * (lat, lon, node id), way ids, the segment direction each copy state stands on, strongly connected part of each state and part sizes, the two arc tables
  * (first-arc index per state, then target, ms, middle state, flags — in format 4 the middle state + 1 and the flags share
- * one int: low 25 bits and top 7 bits), the moves allowed out of each state (target, search ms including the turn), and a grid
+ * one int: low 25 bits and top 7 bits; format 4 also stores a base latitude and longitude after the counts and each point
+ * as 24-bit offsets from it plus a 48-bit node id, 12 bytes), the moves allowed out of each state (target, search ms including the turn), and a grid
  * of the segments near each place.
  */
 public final class DmCoreEngine {
-    private static final int SEGMENT = 20, POINT = 16;
+    private static final int SEGMENT = 20;
+    /** Bytes per point: 16 in format 3 (lat, lon, node id); 12 in format 4 (24-bit offsets from a base, 48-bit id). */
+    private final int pointBytes;
+    private int baseLat, baseLon;
+    int pointLat(int i) {
+        return pointBytes == 12 ? baseLat + (int) (points.getLong(i * pointBytes) & 0xFFFFFF) : points.getInt(i * pointBytes);
+    }
+    int pointLon(int i) {
+        return pointBytes == 12 ? baseLon + (int) ((points.getLong(i * pointBytes) >>> 24) & 0xFFFFFF) : points.getInt(i * pointBytes + 4);
+    }
     /** Bytes per arc: 16 in format 3; 12 in format 4, where (middle + 1) and the avoid flags share one int. */
     private final int arcBytes;
     private final boolean packedArcs;
@@ -77,8 +87,8 @@ public final class DmCoreEngine {
             byte[] magic = new byte[8];
             head.get(magic);
             String format = new String(magic, java.nio.charset.StandardCharsets.US_ASCII);
-            if ("DMCORE04".equals(format)) { packedArcs = true; arcBytes = 12; }
-            else if ("DMCORE03".equals(format)) { packedArcs = false; arcBytes = 16; }
+            if ("DMCORE04".equals(format)) { packedArcs = true; arcBytes = 12; pointBytes = 12; }
+            else if ("DMCORE03".equals(format)) { packedArcs = false; arcBytes = 16; pointBytes = 16; }
             else throw new IOException("Unsupported routing core");
             segmentCount = head.getInt();
             int pointCount = head.getInt(), wayCount = head.getInt(), up = head.getInt(), down = head.getInt();
@@ -88,8 +98,14 @@ public final class DmCoreEngine {
             int copyCount = head.getInt();
             int states = segmentCount * 2 + copyCount;
             long[] at = {44};
+            if (packedArcs) {
+                ByteBuffer base = channel.map(FileChannel.MapMode.READ_ONLY, 44, 8).order(ByteOrder.LITTLE_ENDIAN);
+                baseLat = base.getInt(0);
+                baseLon = base.getInt(4);
+                at[0] = 52;
+            }
             segments = map(channel, at, (segmentCount + 1L) * SEGMENT);
-            points = map(channel, at, (long) pointCount * POINT);
+            points = map(channel, at, (long) pointCount * pointBytes);
             wayIds = map(channel, at, wayCount * 8L);
             copyBase = map(channel, at, copyCount * 4L);
             for (int i = 0; i < copyCount; i++)
@@ -135,9 +151,12 @@ public final class DmCoreEngine {
         return firstPoint(segment) + ((base(state) & 1) != 0 ? length(segment) - 1 - k : k);
     }
     private GeoMath.Point point(int index) {
-        return new GeoMath.Point(points.getInt(index * POINT) / 1e6, points.getInt(index * POINT + 4) / 1e6);
+        return new GeoMath.Point(pointLat(index) / 1e6, pointLon(index) / 1e6);
     }
-    private long nodeId(int index) { return points.getLong(index * POINT + 8); }
+    long nodeId(int index) {
+        if (pointBytes == 16) return points.getLong(index * 16 + 8);
+        return (points.getLong(index * 12) >>> 48) | ((points.getInt(index * 12 + 8) & 0xFFFFFFFFL) << 16);
+    }
 
     // ------------------------------------------------------------------ finding the road at each end
     /** A road point near a requested position, on one direction of travel. */
@@ -550,7 +569,7 @@ public final class DmCoreEngine {
     private List<Integer> predecessors(int state) {
         int first = pointOf(state, 0);
         long id = nodeId(first);
-        long y = (points.getInt(first * POINT) + 90_000_000L) / cellSize, x = (points.getInt(first * POINT + 4) + 180_000_000L) / cellSize;
+        long y = (pointLat(first) + 90_000_000L) / cellSize, x = (pointLon(first) + 180_000_000L) / cellSize;
         List<Integer> out = new ArrayList<>();
         int c = cell(y << 32 | x);
         if (c < 0) return out;
