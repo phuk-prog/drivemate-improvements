@@ -22,7 +22,7 @@ final class NativeRegionalRouter {
     /** @param travelBearing car heading so the route starts at a junction ahead of the car, or NaN when unknown */
     NavRoute preview(GeoMath.Point from,GeoMath.Point to,double travelBearing)throws Exception{
         STATS.recordRequest();
-        try{return plan(from,to,travelBearing,null);}
+        try{return plan(from,to,travelBearing,null,false);}
         catch(Exception failure){
             String m=String.valueOf(failure.getMessage());
             STATS.recordFailure(failure instanceof DmTileEngine.CoverageException?"coverage":m.startsWith("No connected route")?"no-route":failure instanceof IOException?"io":"error");
@@ -33,7 +33,7 @@ final class NativeRegionalRouter {
     NavRoute alternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,NavRoute primary)throws Exception{
         if(primary==null||primary.geometryWays.isEmpty())throw new IOException("No primary route to differ from");
         NavRoute alt;
-        try{alt=plan(from,to,travelBearing,new HashSet<>(primary.geometryWays));}
+        try{alt=plan(from,to,travelBearing,new HashSet<>(primary.geometryWays),true);}
         catch(IOException none){STATS.recordAlternative(false);throw none;}
         boolean ok=AlternativeRoutes.accept(primary.points,primary.timeSeconds,alt.points,alt.timeSeconds);
         STATS.recordAlternative(ok);
@@ -44,18 +44,26 @@ final class NativeRegionalRouter {
     NavRoute secondAlternative(GeoMath.Point from,GeoMath.Point to,double travelBearing,NavRoute primary,NavRoute first)throws Exception{
         if(primary==null||first==null||primary.geometryWays.isEmpty())throw new IOException("No routes to differ from");
         Set<Long> avoid=new HashSet<>(primary.geometryWays);avoid.addAll(first.geometryWays);
-        NavRoute alt=plan(from,to,travelBearing,avoid);
+        NavRoute alt=plan(from,to,travelBearing,avoid,true);
         boolean ok=AlternativeRoutes.accept(primary.points,primary.timeSeconds,alt.points,alt.timeSeconds)
                 &&AlternativeRoutes.accept(first.points,first.timeSeconds,alt.points,alt.timeSeconds);
         if(!ok)throw new IOException("No distinct third route");
         return alt;
     }
-    private NavRoute plan(GeoMath.Point from,GeoMath.Point to,double travelBearing,Set<Long> penalisedWays)throws Exception{
+    /**
+     * A route from the core, or from the road packs where the core has none. {@code optional} marks extra routes
+     * (preview alternatives): with the core installed they never fall back to the packs, whose large tiles can use
+     * more memory than the app has.
+     */
+    private NavRoute plan(GeoMath.Point from,GeoMath.Point to,double travelBearing,Set<Long> penalisedWays,boolean optional)throws Exception{
         CoreRouter core=CoreRouter.installed(app);
         if(core!=null){
-            // Where the core finds nothing, the installed road packs still get their turn.
+            // Where the core finds nothing, the installed road packs still get their turn (for the main route only).
             try{return core.route(from,to,preferences,penalisedWays,travelBearing);}
-            catch(IOException noCoreRoute){android.util.Log.w("DriveMateRoute","Routing core gave no route",noCoreRoute);}
+            catch(IOException noCoreRoute){
+                android.util.Log.w("DriveMateRoute","Routing core gave no route",noCoreRoute);
+                if(optional)throw noCoreRoute;
+            }
         }
         List<DmUnifiedRegion> candidates=new NativeRegionPacks(app).candidates(from,to);
         Exception last=null;
@@ -67,6 +75,10 @@ final class NativeRegionalRouter {
                 NavRoute converted=convert(region,path,from,to);
                 STATS.recordSuccess(path.expansions,path.ms);
                 return converted;
+            }catch(OutOfMemoryError tooBig){
+                // A road pack too large for the memory left: this pack gives no route, the app keeps running.
+                last=new IOException("Not enough memory for the road pack "+region.parentSource,tooBig);
+                android.util.Log.w("DriveMateRoute","Road pack too large for memory",tooBig);
             }catch(Exception noPath){
                 // Retain integrity/boundary/avoidance checks on every independent graph.
                 // Cancellation and programming errors must not start another search.

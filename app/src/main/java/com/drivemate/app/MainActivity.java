@@ -3264,7 +3264,7 @@ public final class MainActivity extends Activity implements LocationListener {
         network.execute(() -> {
             NavRoute found = null;
             try { found = SessionRouting.alternative(getApplicationContext(), start, end, primary); }
-            catch (Exception none) { /* no distinct, fast-enough second route: show one option only */ }
+            catch (Exception | OutOfMemoryError none) { /* no distinct, fast-enough second route: show one option only */ }
             final NavRoute result = found;
             runOnUiThread(() -> {
                 if (result == null || isFinishing() || generation != altGeneration
@@ -3282,7 +3282,7 @@ public final class MainActivity extends Activity implements LocationListener {
         network.execute(() -> {
             NavRoute found = null;
             try { found = SessionRouting.secondAlternative(getApplicationContext(), start, end, primary, first); }
-            catch (Exception none) { /* two options are enough when no third distinct route exists */ }
+            catch (Exception | OutOfMemoryError none) { /* two options are enough when no third distinct route exists */ }
             final NavRoute result = found;
             runOnUiThread(() -> {
                 if (result == null || isFinishing() || generation != altGeneration
