@@ -1,0 +1,56 @@
+plugins {
+    id 'com.android.application'
+}
+android {
+    namespace 'com.drivemate.app'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.drivemate.android'
+        minSdk 26
+        targetSdk 34
+        versionCode 200053
+        versionName '2.3.26'
+    }
+    // The map/zoom test variant installs alongside stable DriveMate.
+    // The signed release variant retains the established update-compatible ID.
+    buildTypes {
+        debug {
+            applicationIdSuffix '.mapzoom'
+            versionNameSuffix '-mapzoom-test'
+        }
+    }
+    // PMTiles archives already compress their own tile/index data. Keep the
+    // bundled overview uncompressed in APK so DriveMate can seek by byte range.
+    androidResources {
+        noCompress += ['pmtiles']
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+// Reviewed dependency lockfile is checked into source control.
+dependencyLocking { lockAllConfigurations() }
+
+// Retain security overrides for AGP's host-side lint tool (not packaged).
+configurations.configureEach {
+    if (name == 'androidLintTool') {
+        resolutionStrategy.eachDependency { details ->
+            def g = details.requested.group
+            def n = details.requested.name
+            if (g == 'com.google.guava' && n == 'guava') details.useVersion('33.8.0-jre')
+            if (g == 'org.apache.commons' && n == 'commons-lang3') details.useVersion('3.18.0')
+            if (g == 'org.apache.httpcomponents' && n == 'httpclient') details.useVersion('4.5.13')
+            if (g == 'org.bouncycastle' && n == 'bcprov-jdk18on') details.useVersion('1.85')
+            if (g == 'org.bouncycastle' && n == 'bcpkix-jdk18on') details.useVersion('1.84')
+        }
+    }
+}
+
+// JVM unit tests (app/src/test). Versions match the reviewed lockfile; Android's org.json is
+// stubbed on the JVM, so the real org.json library is used for tests.
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20260814'
+}
