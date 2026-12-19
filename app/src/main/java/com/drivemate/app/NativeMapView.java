@@ -257,7 +257,7 @@ final class NativeMapView extends View {
         for(int depth=0;depth<3&&host.getParent() instanceof ViewGroup;depth++){
             ViewGroup root=(ViewGroup)host.getParent();
             for(int i=0;i<root.getChildCount();i++){View v=root.getChildAt(i);
-                if(v==host||v.getVisibility()!=View.VISIBLE||v.getAlpha()<.1f||v.getWidth()<w*.6f||v.getHeight()==0)continue;
+                if(v==host||v.getVisibility()!=View.VISIBLE||v.getAlpha()<.1f||v.getWidth()<w*.3f||v.getHeight()==0)continue;
                 v.getLocationOnScreen(it);int vt=it[1]-me[1],vb=vt+v.getHeight();
                 if(vt<=h*.15f&&vb<h*.6f)top=Math.max(top,vb);
                 else if(vb>=h*.85f&&vt>h*.4f)bottom=Math.max(bottom,h-vt);

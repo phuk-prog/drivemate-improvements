@@ -126,7 +126,7 @@ final class DrivingPanelController {
         turnCard.addView(a.junctionPathView,pathParams);
 
         a.topNextTurnText = a.text("", 24, Color.rgb(201, 231, 239), true);
-        a.topNextTurnText.setBackground(a.rounded(0xff17394c,8));a.topNextTurnText.setPadding(a.dp(8),a.dp(3),a.dp(8),a.dp(3));
+        a.topNextTurnText.setBackground(a.rounded(0xff08245a,8));a.topNextTurnText.setPadding(a.dp(8),a.dp(3),a.dp(8),a.dp(3));
         a.topNextTurnText.setMaxLines(2);
         a.topNextTurnText.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams thenPos = new LinearLayout.LayoutParams(-1, -2);
@@ -201,13 +201,13 @@ final class DrivingPanelController {
     }
 
     GradientDrawable drivingCard(int radius){
-        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff3d1a78,0xff2a0e4f});
-        d.setCornerRadius(a.dp(radius));d.setStroke(a.dp(1),0xff5a3a92);return d;
+        GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff0f4aa8,0xff0a2f73});
+        d.setCornerRadius(a.dp(radius));d.setStroke(a.dp(1),0xff3d74d1);return d;
     }
 
-    /** The trip strip: a plum card with white text, the same by day and night. */
+    /** The trip strip: a DriveMate blue card with white text, the same by day and night. */
     void applyDriveBarColours(boolean night){
-        night=true; // trip strip is plum in both day and night for a consistent DriveMate look
+        night=true; // trip strip is DriveMate blue in both day and night for a consistent look
         if(a.navigationPanel!=null)a.navigationPanel.setBackground(drivingCard(20));
         if(a.tripMetricsRow!=null)a.tripMetricsRow.setBackground(null);
         int ink=night?Color.WHITE:a.DARK,muted=night?Color.rgb(191,225,236):a.TEXT_MUTED;
@@ -265,7 +265,7 @@ final class DrivingPanelController {
         Button b = new Button(a);
         b.setText(label); b.setTextSize(18); b.setAllCaps(false); b.setPadding(0, 0, 0, 0);
         b.setMinWidth(a.dp(a.DRIVE_TARGET_DP)); b.setMinimumWidth(a.dp(a.DRIVE_TARGET_DP)); b.setMinHeight(a.dp(a.DRIVE_TARGET_DP)); b.setMinimumHeight(a.dp(a.DRIVE_TARGET_DP));
-        GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(a.PLUM);
+        GradientDrawable shape = new GradientDrawable(); shape.setShape(GradientDrawable.OVAL); shape.setColor(a.DRIVE_BLUE);
         b.setBackground(shape); b.setTextColor(Color.WHITE); b.setElevation(a.dp(6));
         b.setContentDescription(description);
         return b;

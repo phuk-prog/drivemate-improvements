@@ -1295,7 +1295,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             float px = f.density * routeBoost(f.tilt);
             double routeZoom=MapLayers.visualZoom(f.zoom,px);
             float[] w=routeWidths,col=routeColours;
-            float[] grey=mix(0xffaeb9bb,0xff516270),blue=mix(0xff6a2bff,0xff9b7bff),amber=mix(0xffeaa326,0xfff8b745),red=mix(0xffd7352b,0xffff6557),edge=mix(0xff2a0e4f,0xff1a0a33),halo=mix(0xfffcffff,0xffc9dcf0);
+            float[] grey=mix(0xffaeb9bb,0xff516270),blue=mix(0xff1e6bff,0xff5b9bff),amber=mix(0xffeaa326,0xfff8b745),red=mix(0xffd7352b,0xffff6557),edge=mix(0xff0a2a66,0xff06183d),halo=mix(0xfffcffff,0xffc9dcf0);
             // The travelled route is a single muted underlay. The remaining route is
             // drawn as three complete layers, so overlapping segments cannot obscure its casing.
             for(int s=0;s<4;s++){w[s]=GpuRoutePolicy.widthDp(routeZoom,1)*px;System.arraycopy(grey,0,col,s*4,4);}

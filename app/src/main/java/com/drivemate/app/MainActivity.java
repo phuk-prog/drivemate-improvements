@@ -75,8 +75,8 @@ public final class MainActivity extends Activity implements LocationListener {
     static final int CYAN_DEEP = Color.rgb(10, 127, 144);
     /** Secondary text on white (6:1). */
     static final int TEXT_MUTED = Color.rgb(82, 99, 111);
-    /** DriveMate driving palette: plum panels with a violet route on a cream map. Not Waze or TomTom colours. */
-    static final int PLUM = Color.rgb(42, 14, 79);
+    /** DriveMate driving palette: deep blue panels and a vivid blue route on a cream map. */
+    static final int DRIVE_BLUE = Color.rgb(10, 47, 115);
 
     final ExecutorService network = DriveWorkers.serial("dm-network",DriveWorkers.NORMAL);
     private final ExecutorService roadContextWorker = DriveWorkers.serial("dm-road-context",DriveWorkers.NORMAL);
@@ -814,6 +814,11 @@ public final class MainActivity extends Activity implements LocationListener {
         if (kept != null) gpsHandler.post(() -> resumeTrip(kept));
         // Opened by another app with a destination (Google Assistant, a link): preview it once the screen is ready.
         if (savedInstanceState == null && kept == null) gpsHandler.post(() -> handleExternalIntent(getIntent()));
+        // Android's record of how the app last ended: a silent close (memory, native crash, freeze) is named here.
+        if (savedInstanceState == null) new Thread(() -> {
+            String notice = ExitReasons.check(getApplicationContext());
+            if (notice != null) runOnUiThread(() -> { if (!isFinishing()) setStatus(notice); });
+        }, "dm-exit-reasons").start();
     }
 
     /** Re-installs the kept route and goes straight back to guidance, quietly. */
@@ -1092,7 +1097,7 @@ public final class MainActivity extends Activity implements LocationListener {
         // Driving controls: distinct icon plus a one-word label each, dark to
         // match the theme. Previously two buttons shared the same speaker icon.
         android.content.res.ColorStateList driveControl =
-                android.content.res.ColorStateList.valueOf(Color.rgb(28, 68, 84));
+                android.content.res.ColorStateList.valueOf(Color.rgb(36, 99, 199));
         repeatButton = chip("🗣 Repeat");
         repeatButton.setBackgroundTintList(driveControl);
         repeatButton.setTextColor(Color.WHITE);
@@ -1840,15 +1845,21 @@ public final class MainActivity extends Activity implements LocationListener {
         final boolean on = settingsRepository.preferences().getBoolean(CrashLog.PREF_ENABLED, false);
         final java.io.File file = DriveMateApplication.crashFile(this);
         final java.util.List<String> records = CrashLog.read(file);
+        final java.util.List<String> closes = ExitReasons.read(this);
+        final java.util.List<String> all = new java.util.ArrayList<>(records);
+        for (String c : closes) all.add("Unexpected close: " + c);
         new AlertDialog.Builder(this).setTitle("Crash reports")
                 .setMessage("When on, a crash saves only the date, app version and the names of the code involved, on this phone. "
-                        + "No location, address, destination or message text is kept and nothing is sent automatically.\n\nSaved crashes: " + records.size())
+                        + "No location, address, destination or message text is kept and nothing is sent automatically.\n\n"
+                        + "Silent closes (Android ending the app for memory, a native crash or a freeze) are always noted here, from Android's own record.\n\n"
+                        + "Saved crashes: " + records.size() + " · unexpected closes: " + closes.size()
+                        + (closes.isEmpty() ? "" : "\nLatest: " + closes.get(closes.size() - 1)))
                 .setPositiveButton(on ? "Turn off" : "Turn on", (d, w) ->
                         settingsRepository.preferences().edit().putBoolean(CrashLog.PREF_ENABLED, !on).apply())
                 .setNeutralButton("Share log", (d, w) -> startActivity(Intent.createChooser(new Intent(Intent.ACTION_SEND)
                         .setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, "DriveMate crash log")
-                        .putExtra(Intent.EXTRA_TEXT, CrashLog.report(records)), "Share DriveMate crash log")))
-                .setNegativeButton("Clear log", (d, w) -> CrashLog.clear(file))
+                        .putExtra(Intent.EXTRA_TEXT, CrashLog.report(all)), "Share DriveMate crash log")))
+                .setNegativeButton("Clear log", (d, w) -> { CrashLog.clear(file); CrashLog.clear(ExitReasons.file(this)); })
                 .show();
     }
 
