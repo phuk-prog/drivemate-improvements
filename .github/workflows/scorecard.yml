@@ -7,6 +7,12 @@ name: Scorecard
 # The gate fails if any score is worse than its floor in tools/scorecard/floors.json.
 on:
   workflow_dispatch:
+    inputs:
+      depth:
+        description: 'quick: one city drive. deep: every test route driven in full, for stages that rank DriveMate on longer drives'
+        type: choice
+        options: [quick, deep]
+        default: quick
   pull_request:
   push:
     branches: [stage0/scorecard]
@@ -28,6 +34,7 @@ jobs:
     outputs:
       app_changed: ${{ steps.changes.outputs.app_changed }}
       has_reference: ${{ steps.ref.outputs.has_reference }}
+      traces: ${{ steps.changes.outputs.traces }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -47,6 +54,10 @@ jobs:
             git diff --name-only HEAD~1 HEAD | grep -q '^app/src/main/' && changed=yes || changed=no
           fi
           echo "app_changed=$changed" | tee -a "$GITHUB_OUTPUT"
+          if [ "${{ inputs.depth }}" = deep ]; then
+            traces=$(python3 -c "import json;r=[t['id'] for t in json.load(open('tools/scorecard/test_routes.json'))['routes']];print(json.dumps([f'{i}-{v}' for i in r for v in ('clean','wrong1','wrong2')]))")
+          else traces='["city-wrong1"]'; fi
+          echo "traces=$traces" | tee -a "$GITHUB_OUTPUT"
       - name: Saved comparison answers
         id: ref
         run: |
@@ -75,9 +86,13 @@ jobs:
 
   drive:
     needs: quick
-    if: needs.quick.outputs.app_changed == 'yes' && needs.quick.outputs.has_reference == 'yes'
+    if: (needs.quick.outputs.app_changed == 'yes' || inputs.depth == 'deep') && needs.quick.outputs.has_reference == 'yes'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        trace: ${{ fromJSON(needs.quick.outputs.traces) }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -97,7 +112,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Drive the city route with a wrong turn
+      - name: Drive the trace
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
@@ -107,16 +122,16 @@ jobs:
           ram-size: 4096M
           disk-size: 10G
           disable-animations: true
-          script: bash tools/scorecard/emulator/run_app.sh drivemate ref/traces/city-wrong1.csv emu-out
+          script: MAX_SECONDS=5400 bash tools/scorecard/emulator/run_app.sh drivemate ref/traces/${{ matrix.trace }}.csv emu-out
       - name: Score the drive
         if: always()
         run: |
           mkdir -p emu-json
-          python3 tools/scorecard/emulator/emulator_score.py drivemate ref/traces/city-wrong1.csv emu-out emu-json/drivemate-city-wrong1.json || true
+          python3 tools/scorecard/emulator/emulator_score.py drivemate ref/traces/${{ matrix.trace }}.csv emu-out emu-json/drivemate-${{ matrix.trace }}.json || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: sc-drive
+          name: sc-drive-${{ matrix.trace }}
           path: |
             emu-json/
             emu-out/*.png
@@ -143,13 +158,13 @@ jobs:
         if: needs.drive.result != 'skipped'
         continue-on-error: true
         with:
-          name: sc-drive
+          pattern: sc-drive-*
           path: drive
       - name: Score and gate
         run: |
           pip install -q shapely numpy
           mkdir -p in/emulator
-          cp drive/emu-json/*.json in/emulator/ 2>/dev/null || true
+          find drive -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; 2>/dev/null || true
           set +e
           python3 tools/scorecard/score.py in scorecard tools/scorecard/floors.json
           status=$?

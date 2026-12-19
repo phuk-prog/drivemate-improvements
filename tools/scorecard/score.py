@@ -155,6 +155,38 @@ def emulator(d):
     return {f[:-5]: json.load(open(os.path.join(e, f))) for f in sorted(os.listdir(e)) if f.endswith(".json")}
 
 
+RANKED = [("cold_start_ms", "Cold start", " ms"), ("pss_max_mb", "Memory at most", " MB"),
+          ("cpu_s_per_hour", "CPU per hour of driving", " s"), ("ui_janky_pct", "Janky UI frames", "%")]
+
+
+def ranking(emu):
+    """DriveMate against the comparison apps, on the traces every app drove: averages, and DriveMate's place."""
+    by_app = {}
+    for v in emu.values():
+        by_app.setdefault(v.get("app"), {})[v.get("trace")] = v
+    if "drivemate" not in by_app or len(by_app) < 2:
+        return []
+    common = set.intersection(*(set(t) for t in by_app.values()))
+    if not common:
+        return ["## Ranking", "", "No trace was driven by every app in this run.", ""]
+    apps = sorted(by_app, key=lambda a: a != "drivemate")
+    md = ["## Ranking against the comparison apps", "", f"Averages over the {len(common)} traces every app drove; lower is better.", "",
+          "| Measure | " + " | ".join(apps) + " | DriveMate's place |", "| --- |" + " --- |" * (len(apps) + 1)]
+    closes = {a: sum(1 for t in common if by_app[a][t].get("closed")) for a in apps}
+    md.append("| Closed during a drive | " + " | ".join(str(closes[a]) for a in apps) +
+              f" | {1 + sum(closes[a] < closes['drivemate'] for a in apps)} of {len(apps)} |")
+    for key, label, unit in RANKED:
+        avg = {}
+        for a in apps:
+            vals = [by_app[a][t].get(key) for t in common if by_app[a][t].get(key) is not None]
+            avg[a] = round(sum(vals) / len(vals), 1) if vals else None
+        if avg["drivemate"] is None:
+            continue
+        place = 1 + sum(1 for a in apps if avg[a] is not None and avg[a] < avg["drivemate"])
+        md.append(f"| {label} | " + " | ".join(fmt(avg[a], unit) for a in apps) + f" | {place} of {sum(v is not None for v in avg.values())} |")
+    return md + [""]
+
+
 def fmt(v, unit=""):
     return "not measured" if v is None else f"{v}{unit}"
 
@@ -261,6 +293,7 @@ def main():
         md.append("")
     else:
         md += ["## Emulator replays", "", "Not run: no app code changed.", ""]
+    md += ranking(card.get("emulator") or {})
     open(os.path.join(out, "scorecard.md"), "w").write("\n".join(md))
 
     fixes = ["# Gaps to fix, worst first", "", "## Routes where every comparison engine agrees and DriveMate differs", ""]

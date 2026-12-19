@@ -184,11 +184,12 @@ jobs:
   apps:
     needs: [osrm]
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
         app: [osmand, organicmaps]
+        trace: [city-clean, city-wrong1, city-wrong2, motorway-clean, motorway-wrong1, motorway-wrong2, rural-clean, rural-wrong1, rural-wrong2, roundabouts-clean, roundabouts-wrong1, roundabouts-wrong2, tunnel-clean, tunnel-wrong1, tunnel-wrong2]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -213,7 +214,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
-      - name: Drive the city trace
+      - name: Drive the trace
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
           api-level: 34
@@ -223,16 +224,16 @@ jobs:
           ram-size: 4096M
           disk-size: 8G
           disable-animations: true
-          script: bash tools/scorecard/emulator/run_app.sh ${{ matrix.app }} osrm/traces/city-wrong1.csv emu-out
+          script: MAX_SECONDS=5400 bash tools/scorecard/emulator/run_app.sh ${{ matrix.app }} osrm/traces/${{ matrix.trace }}.csv emu-out
       - name: Score the replay
         if: always()
         run: |
           mkdir -p emu-json
-          python3 tools/scorecard/emulator/emulator_score.py ${{ matrix.app }} osrm/traces/city-wrong1.csv emu-out emu-json/${{ matrix.app }}-city-wrong1.json || true
+          python3 tools/scorecard/emulator/emulator_score.py ${{ matrix.app }} osrm/traces/${{ matrix.trace }}.csv emu-out emu-json/${{ matrix.app }}-${{ matrix.trace }}.json || true
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
-          name: sc-app-${{ matrix.app }}
+          name: sc-app-${{ matrix.app }}-${{ matrix.trace }}
           path: |
             emu-json/
             emu-out/*.png
@@ -268,13 +269,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         continue-on-error: true
         with:
-          name: sc-app-osmand
-          path: parts/sc-app-osmand
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        continue-on-error: true
-        with:
-          name: sc-app-organicmaps
-          path: parts/sc-app-organicmaps
+          pattern: sc-app-*
+          path: parts/apps
       - name: Pack the reference
         run: |
           pip install -q shapely numpy
