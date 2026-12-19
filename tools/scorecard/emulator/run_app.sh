@@ -74,6 +74,7 @@ fi
 for i in $(seq 1 10); do adb emu geo fix "$lon0" "$lat0" 60 12 0; sleep 2; done
 dismiss "Close"
 adb exec-out screencap -p > "$out/00-started.png"
+adb shell uiautomator dump /data/local/tmp/ui-home.xml >/dev/null 2>&1 && adb shell cat /data/local/tmp/ui-home.xml > "$out/ui-home.xml"
 
 # --- start navigation to the end of the trace ---------------------------------------------------------------------
 case "$app" in
@@ -81,7 +82,10 @@ case "$app" in
   osmand)      adb shell am start -a android.intent.action.VIEW -d "google.navigation:q=$lat1,$lon1" -p "$pkg" ;;
   organicmaps) adb shell am start -a android.intent.action.VIEW -d "om://route?sll=$lat0,$lon0&saddr=Start&dll=$lat1,$lon1&daddr=End&type=vehicle" -p "$pkg" ;;
 esac
-for i in $(seq 1 10); do adb emu geo fix "$lon0" "$lat0" 60 12 0; sleep 2; done
+for i in $(seq 1 4); do adb emu geo fix "$lon0" "$lat0" 60 12 0; sleep 2; done
+adb exec-out screencap -p > "$out/00-preview.png"
+adb shell uiautomator dump /data/local/tmp/ui-preview.xml >/dev/null 2>&1 && adb shell cat /data/local/tmp/ui-preview.xml > "$out/ui-preview.xml"
+for i in $(seq 1 6); do adb emu geo fix "$lon0" "$lat0" 60 12 0; sleep 2; done
 dismiss
 tap_text "Start" "Go" "Drive" "Start navigation" || true
 sleep 5

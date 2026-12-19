@@ -210,7 +210,7 @@ jobs:
           python3 tools/scorecard/reference.py unpack "$(ls tools/scorecard/reference/*.json.gz | sort | tail -1)" in
           cp parts/sc-route/*.json parts/sc-guidance/*.json in/ 2>/dev/null || true
           find parts -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; 2>/dev/null || true
-          find parts -path '*sc-drive-*' -name 'ui-driving.xml' | head -1 | xargs -r -I{} cp {} in/ui-driving.xml
+          for page in home preview driving; do find parts -path '*sc-drive-*' -name "ui-$page.xml" | head -1 | xargs -r -I{} cp {} "in/ui-$page.xml"; done
           set +e
           python3 tools/scorecard/score.py in scorecard tools/scorecard/floors.json
           status=$?

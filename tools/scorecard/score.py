@@ -187,10 +187,15 @@ def ranking(emu):
     return md + [""]
 
 
-def screen(d, density=2.625):
-    """Touch targets and text lines on the driving screen, in dp, from the drive's layout dump (Pixel 6: 420 dpi)."""
+def screens(d):
+    """Home, route preview and driving screens, each measured as screen() does."""
+    return {page: screen(d, page) for page in ("home", "preview", "driving") if os.path.exists(os.path.join(d, f"ui-{page}.xml"))}
+
+
+def screen(d, page="driving", density=2.625):
+    """Touch targets and text lines on one screen, in dp, from the drive's layout dump (Pixel 6: 420 dpi)."""
     import re
-    p = os.path.join(d, "ui-driving.xml")
+    p = os.path.join(d, f"ui-{page}.xml")
     if not os.path.exists(p):
         return None
     xml = open(p, errors="replace").read()
@@ -202,7 +207,7 @@ def screen(d, density=2.625):
             continue
         x1, y1, x2, y2 = map(int, b.groups())
         w, h = (x2 - x1) / density, (y2 - y1) / density
-        boxes.append({"click": 'clickable="true"' in attrs, "text": bool(re.search(r' text="[^"]+"', attrs)), "w": w, "h": h})
+        boxes.append({"click": 'clickable="true"' in attrs, "text": bool(re.search(r'(?:^|\s)text="[^"]+"', attrs)), "w": w, "h": h})
     targets = [min(b["w"], b["h"]) for b in boxes if b["click"] and b["w"] > 0 and b["h"] > 0]
     texts = [b["h"] for b in boxes if b["text"] and b["h"] > 0]
     return {"targets": len(targets), "smallest_target_dp": round(min(targets)) if targets else None,
@@ -275,7 +280,7 @@ def main():
 
     emu = card["emulator"] or {}
     mine = {v.get("trace"): v for v in emu.values() if v.get("app") == "drivemate"}
-    card["screen"] = screen(d)
+    card["screen"] = screens(d)
     md = ["# DriveMate scorecard", "", "Answers to the questions a driver asks, most important first.", ""]
 
     md += ["## 1. Does it stay open?", ""]
@@ -333,9 +338,13 @@ def main():
     md.append("")
 
     md += ["## 6. Is it easy to read at a glance?", ""]
-    sc = card["screen"]
-    md += ([f"- Touch targets on the driving screen: {sc['targets']}; smallest {sc['smallest_target_dp']} dp; under 48 dp: {sc['under_48dp']}; under 76 dp (car screen rule): {sc['under_76dp']}.",
-            f"- Text on the driving screen: {sc['texts']} items; shortest line {sc['smallest_text_dp']} dp tall."] if sc else ["Not measured in this run."])
+    if card["screen"]:
+        md += ["| Screen | Touch targets | Smallest target | Under 48 dp | Under 76 dp (car rule) | Text items | Shortest text line |",
+               "| --- | --- | --- | --- | --- | --- | --- |"]
+        md += [f"| {page} | {sc['targets']} | {fmt(sc['smallest_target_dp'], ' dp')} | {sc['under_48dp']} | {sc['under_76dp']} | {sc['texts']} | {fmt(sc['smallest_text_dp'], ' dp')} |"
+               for page, sc in card["screen"].items()]
+    else:
+        md += ["Not measured in this run."]
     md.append("")
 
     md += ["## 7. Is it smooth, light and quick to start?", ""]
