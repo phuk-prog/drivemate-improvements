@@ -1,22 +1,14 @@
 name: Scorecard reference
 
-# The comparison side of the scorecard, built only when it can change: when the pinned UK map changes or this
-# workflow does. OSRM, GraphHopper and Valhalla are built from the pinned map copy and answer the same 1,000 journeys
+# The comparison side of the scorecard, rebuilt on a proposed map change or by manual dispatch.
+# OSRM, GraphHopper and Valhalla are built from the pinned map copy and answer the same 1,000 journeys
 # and five test routes; Valhalla matches the replayed GPS traces; OsmAnd and Organic Maps drive all 15 traces on the
 # emulator. The pack job writes one small reference file for tools/scorecard/reference/, which the quick scorecard
 # uses on every change.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - 'tools/routing_core/snapshot.json'
-      - 'tools/scorecard/test_routes.json'
-      - 'tools/scorecard/engines.py'
-      - 'tools/scorecard/make_traces.py'
-      - 'tools/scorecard/emulator/**'
-      - 'tools/scorecard/match_traces.py'
-      - '.github/workflows/scorecard-reference.yml'
+  pull_request:
+    paths: ['tools/routing_core/snapshot.json']
 
 permissions:
   contents: read
@@ -276,10 +268,10 @@ jobs:
           path: parts/apps
       - name: Pack the reference
         run: |
-          pip install -q shapely numpy
+          pip install -q "shapely>=2,<3" numpy
           mkdir -p in/emulator
-          for d in parts/sc-osrm parts/sc-graphhopper parts/sc-valhalla; do [ -d "$d" ] && cp -r "$d"/. in/ || echo "missing $d"; done
-          find parts -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \; || true
+          for d in parts/sc-osrm parts/sc-graphhopper parts/sc-valhalla; do cp -r "$d"/. in/; done
+          find parts -path '*emu-json*' -name '*.json' -exec cp {} in/emulator/ \;
           python3 - <<'PY'
           import glob, json
           builds = {}

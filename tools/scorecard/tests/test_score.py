@@ -45,3 +45,25 @@ class ScoreTests(unittest.TestCase):
         check_rows(rows, rows, "DriveMate")
         with self.assertRaises(ValueError):
             check_rows(rows[1:] + [rows[-1]], rows, "DriveMate")
+
+
+class Locations(unittest.TestCase):
+    def test_roundabout_decision_only_counted_once(self):
+        from score import is_turn
+        self.assertTrue(is_turn("osrm", {"type": "rotary", "modifier": "straight"}))
+        self.assertFalse(is_turn("osrm", {"type": "exit rotary", "exit": 4}))
+        self.assertFalse(is_turn("drivemate", {"type": "ROUNDABOUT_EXIT"}))
+        self.assertTrue(is_turn("drivemate", {"type": "ROUNDABOUT_STRAIGHT"}))
+
+    def test_one_instruction_cannot_cover_two_turns(self):
+        from score import aligned
+        self.assertEqual(aligned([(51, 0)], [(51, 0), (51.0001, 0)]), 1)
+        self.assertEqual(aligned([(51, 0), (52, 0)], [(52, 0), (51, 0)]), 1)
+
+    def test_different_distance_models_and_diverging_paths(self):
+        from score import path_line, point_at, shared_turns
+        a = path_line({"distance_m": 12000, "geometry": [[51, 0], [51.1, 0]]})
+        b = path_line({"distance_m": 12000, "geometry": [[51, 0], [51.05, 0], [51.05, .08]]})
+        self.assertAlmostEqual(point_at(a, 6000)[0], 51.05)
+        self.assertFalse(shared_turns([{"at_m": 6000}], a, b))
+        self.assertTrue(shared_turns([{"at_m": 4000}], a, b))
