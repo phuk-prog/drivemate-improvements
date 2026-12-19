@@ -76,7 +76,7 @@ fi
 if adb shell pidof "$pkg" >/dev/null; then echo running > "$out/state.txt"; else echo closed > "$out/state.txt"; fi
 grep -A60 "FATAL EXCEPTION" "$out/logcat.txt" > "$out/fatal-trace.txt" || true
 grep -E "Process $pkg|$pkg.*(died|kill|lowmemory)|lmkd|OutOfMemory" "$out/logcat.txt" | head -80 > "$out/deaths.txt" || true
-if [ -f "$out/app.hprof" ]; then python3 tools/hprof_histogram.py "$out/app.hprof" 40 > "$out/histogram.txt" 2>&1 || true; rm -f "$out/app.hprof"; fi
+if [ -f "$out/app.hprof" ]; then python3 tools/hprof_histogram.py "$out/app.hprof" 40 > "$out/histogram.txt" 2>&1 || true; python3 tools/hprof_holders.py "$out/app.hprof" 'com.drivemate.app.NativeMapScene$Shape' 6 > "$out/holders.txt" 2>&1 || true; rm -f "$out/app.hprof"; fi
 grep -A3 "FATAL EXCEPTION" "$out/logcat.txt" | grep -Fc "Process: $pkg," > "$out/fatal.txt" || true
 cat "$out/state.txt"
 exit 0
