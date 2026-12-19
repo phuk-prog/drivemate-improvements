@@ -72,6 +72,13 @@ adb logcat -d -b all > "$out/logcat.txt"
 if [ "$app" = drivemate ]; then
   adb shell "run-as $pkg cat files/drive-trace.csv" > "$out/drive-trace.csv" 2>/dev/null
   adb shell "run-as $pkg sh -c 'ls files; cat files/*exit* files/crash* 2>/dev/null'" > "$out/app-files.txt" 2>/dev/null || true
+  # Heap picture written by the app itself when it ran out of memory (test builds only).
+  if adb shell "run-as $pkg ls files/oom.hprof" >/dev/null 2>&1; then
+    adb exec-out "run-as $pkg cat files/oom.hprof" > "$out/oom.hprof" 2>/dev/null || true
+    python3 tools/hprof_histogram.py "$out/oom.hprof" 40 > "$out/oom-histogram.txt" 2>&1 || true
+    python3 tools/hprof_holders.py "$out/oom.hprof" 'com.drivemate.app.NativeMapScene$Shape' 6 > "$out/oom-holders.txt" 2>&1 || true
+    gzip -f "$out/oom.hprof" || true
+  fi
 fi
 if adb shell pidof "$pkg" >/dev/null; then echo running > "$out/state.txt"; else echo closed > "$out/state.txt"; fi
 grep -A60 "FATAL EXCEPTION" "$out/logcat.txt" > "$out/fatal-trace.txt" || true

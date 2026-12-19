@@ -21,6 +21,10 @@ public final class DriveMateApplication extends Application {
                     CrashLog.append(crashFile(this), CrashLog.format(error, version, System.currentTimeMillis()));
                 }
             } catch (Throwable ignored) { }
+            // Test builds only: a heap picture at the moment memory runs out, so the cause can be read afterwards.
+            if (error instanceof OutOfMemoryError && (getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+                try { android.os.Debug.dumpHprofData(new File(getFilesDir(), "oom.hprof").getPath()); } catch (Throwable ignored) { }
+            }
             if (previous != null) previous.uncaughtException(thread, error);
         });
     }
