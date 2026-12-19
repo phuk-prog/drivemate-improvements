@@ -1,12 +1,25 @@
 #!/usr/bin/env python3
-"""why_missing.py ROADS.pbf FULL.pbf IDS.txt: for each way the published core has and the new build does not, say
-whether it is in the road cut, what its tags are, and whether every node has a location (export.py skips a way
-whose nodes are not all located)."""
+"""Check a sample in the full map, road cut and exporter. Isolate way filtering from turn restrictions."""
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+import sqlite3
+import subprocess
 import sys
+import tempfile
+import urllib.request
+
 import osmium
 
-roads, full, ids_path = sys.argv[1:4]
-wanted = {int(x) for x in open(ids_path).read().split()}
+CORE = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(CORE))
+import export
+
+
+def extract(source, ids, target):
+    subprocess.run(["osmium", "getid", "-r", str(source), *[f"w{i}" for i in sorted(ids)],
+                    "-o", str(target)], check=True)
 
 
 class Look(osmium.SimpleHandler):
@@ -15,25 +28,53 @@ class Look(osmium.SimpleHandler):
         self.seen = {}
 
     def way(self, w):
-        if w.id not in wanted:
-            return
-        located = 0
-        for n in w.nodes:
-            try:
-                n.location.lat
-                located += n.location.valid()
-            except Exception:  # noqa: BLE001
-                pass
-        self.seen[w.id] = {"nodes": len(w.nodes), "located": located, "tags": dict(w.tags)}
+        self.seen[w.id] = (len(w.nodes), sum(n.location.valid() for n in w.nodes), dict(w.tags))
 
 
-print("pyosmium", osmium.version.pyosmium_release if hasattr(osmium, "version") else "?")
-a, b = Look(), Look()
-a.apply_file(roads, locations=True, idx="flex_mem")
-b.apply_file(full, locations=True, idx="flex_mem")
-for wid in sorted(wanted):
-    r, f = a.seen.get(wid), b.seen.get(wid)
-    print(wid, "| in road cut:", bool(r), "| in full map:", bool(f),
-          "| located in cut:", f"{r['located']}/{r['nodes']}" if r else "-",
-          "| located in full:", f"{f['located']}/{f['nodes']}" if f else "-",
-          "|", {k: v for k, v in (f or r or {"tags": {}})["tags"].items() if k in ("highway", "access", "motor_vehicle", "motorcar", "vehicle", "service", "area", "oneway", "name")})
+def inspect(path):
+    reader = Look()
+    reader.apply_file(str(path), locations=True, idx="flex_mem")
+    return reader.seen
+
+
+def diagnose(cut, full, ids, work):
+    # Run exactly the pinned map builder used by the full workflow, on the selected ways and their nodes.
+    snap = json.loads((CORE / "snapshot.json").read_text())
+    url = f"https://raw.githubusercontent.com/{snap['builder_repository']}/{snap['builder_ref']}/tools/build_uk_roads.py"
+    with urllib.request.urlopen(url, timeout=60) as r:
+        source = r.read()
+    if hashlib.sha256(source).hexdigest() != "314c9cc9cbdc848f76f96d4d60463fe8610a5107af2cfd00a983dc3d283f515c":
+        raise ValueError("The pinned builder changed. Review it before repeating this diagnostic.")
+    (work / "tools").mkdir()
+    (work / "tools/build_uk_roads.py").write_bytes(source)
+    sample = work / "cut.osm.pbf"
+    extract(cut, ids, sample)
+    extract(full, ids, work / "full.osm.pbf")
+    a, b = inspect(sample), inspect(work / "full.osm.pbf")
+    db = work / "roads.sqlite"
+    try:
+        export.main(str(sample), str(work), str(db))
+    except ValueError as exc:
+        # The whole sample may be excluded. The builder raises before committing in this case.
+        if str(exc) != "Routable graph empty/incomplete":
+            raise
+        print("All sampled roads excluded before turn rules or connectivity analysis.")
+        accepted = set()
+    else:
+        with sqlite3.connect(db) as con:
+            accepted = {w for w, in con.execute("SELECT way FROM wayinfo")}
+    counts = Counter()
+    for wid in sorted(ids):
+        n, located, tags = a.get(wid, (0, 0, {}))
+        state = ("missing from source" if wid not in b else "lost in cut" if wid not in a else
+                 "missing coordinates" if n != located else "exported" if wid in accepted else "excluded in export")
+        counts[state] += 1
+        relevant = {k: v for k, v in tags.items() if k.endswith(":conditional") or k in
+                    (*export.ACCESS_KEYS, "highway", "service", "area", "oneway", "name", "maxspeed", "toll", "toll:motorcar")}
+        print(wid, state, f"{located}/{n}", json.dumps(relevant, sort_keys=True))
+    print("Sample (without turn relations):", dict(counts))
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        diagnose(sys.argv[1], sys.argv[2], set(map(int, Path(sys.argv[3]).read_text().split())), Path(tmp))
