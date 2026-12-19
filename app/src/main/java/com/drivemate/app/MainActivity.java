@@ -90,13 +90,13 @@ public final class MainActivity extends Activity implements LocationListener {
     private boolean engineRerouting;
     /** Set while the trip engine cannot find a route from the position of the car (the old route is behind it). */
     private String engineNoRoute="";
-    private final ExecutorService packWorker = DriveWorkers.serial("dm-packs",DriveWorkers.BACKGROUND);
+    final ExecutorService packWorker = DriveWorkers.serial("dm-packs",DriveWorkers.BACKGROUND);
     private final ExecutorService incidentWorker=DriveWorkers.serial("dm-incidents",DriveWorkers.NORMAL);
     private long lastIncidentRequest;
     private GeoMath.Point lastIncidentCentre;
     private int incidentGeneration;
     private boolean incidentBusy;
-    private boolean downloadingLocalPack;
+    boolean downloadingLocalPack;
     private final Handler gpsHandler = new Handler(Looper.getMainLooper());
     private boolean gpsLost;
     private final Runnable gpsWatchdog = new Runnable() {
@@ -2119,6 +2119,7 @@ public final class MainActivity extends Activity implements LocationListener {
     private void maybePrepareRoutingArea(Location fix){
         long now=SystemClock.elapsedRealtime();
         if(active||route!=null||routing||downloadingLocalPack||isFinishing()
+                ||CoreRouter.installed(this)!=null   // the UK route files cover routing and free driving
                 ||(lastRoutingAreaCheck!=0&&now-lastRoutingAreaCheck<300000)||!MapNetworkPolicy.downloadAllowedNow(this)
                 ||!LocationTime.freshForRouting(fix))return;
         lastRoutingAreaCheck=now;downloadingLocalPack=true;preparingRoutingArea=true;

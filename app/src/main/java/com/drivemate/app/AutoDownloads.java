@@ -238,7 +238,9 @@ final class AutoDownloads {
         int refreshed = driving ? 0 : packs.updateInstalled(message -> {});
         // Where the phone is now, read after any update above (which can take a while).
         GeoMath.Point here = where.get();
-        if (here != null) refreshed += packs.autoDownload(here, message -> {});
+        // With the UK route files installed a regional pack adds only house numbers and postcodes to search, so it
+        // is no longer fetched by itself: the driver can still download one (or search offers it for an address).
+        if (here != null && CoreRouter.installed(app) == null) refreshed += packs.autoDownload(here, message -> {});
         return refreshed;
     }
 }
