@@ -700,7 +700,13 @@ int main(int argc, char **argv) {
     setvbuf(o, iobuf.data(), _IOFBF, iobuf.size());
     auto u32 = [&](uint32_t v) { fwrite(&v, 4, 1, o); };
     auto u64 = [&](uint64_t v) { fwrite(&v, 8, 1, o); };
-    fwrite("DMCORE03", 1, 8, o);
+    // Format 4 stores an arc in 12 bytes: target, weight, then (middle state + 1) in the low 25 bits and the avoid flags
+    // in the top 7 bits. It is used only when every state and flag fits; otherwise format 3 (16-byte arcs) is written.
+    bool packed = ns + 1 < (1u << 25) && !(argc > 3 && std::string(argv[3]) == "--format3");
+    for (int side = 0; side < 2 && packed; side++)
+        for (const auto &list : side ? upB : upF) for (const Arc &a : list) if (a.flags >= 128) { packed = false; break; }
+    say(std::string("format ") + (packed ? "DMCORE04 (12-byte arcs)" : "DMCORE03 (16-byte arcs)"));
+    fwrite(packed ? "DMCORE04" : "DMCORE03", 1, 8, o);
     u32(nc); u32(geom.size()); u32(wayId.size()); u32(nf); u32(nb); u32(cellKey.size()); u32(cellSeg.size()); u32(CELL); u32(nx);
     // segment table, 20 bytes each
     uint32_t at = 0;
@@ -730,8 +736,14 @@ int main(int argc, char **argv) {
         u32(n);
         for (uint32_t st : seq) for (const Arc &a : up[st]) {
             u32(renum(a.to)); u32(a.w);
-            u32(a.mid < 0 ? 0xffffffffu : renum((uint32_t)a.mid));
-            u32(a.flags);
+            if (packed) {
+                uint32_t mid1 = a.mid < 0 ? 0u : renum((uint32_t)a.mid) + 1u;
+                if (mid1 >= (1u << 25)) { fprintf(stderr, "state too large to pack\n"); exit(1); }
+                u32(mid1 | ((uint32_t)a.flags << 25));
+            } else {
+                u32(a.mid < 0 ? 0xffffffffu : renum((uint32_t)a.mid));
+                u32(a.flags);
+            }
         }
     }
     {

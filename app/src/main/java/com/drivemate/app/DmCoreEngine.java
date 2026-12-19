@@ -14,14 +14,23 @@ import java.util.*;
  * few thousand segments whatever the distance. A state is one direction of one segment between junctions, so turn
  * bans and the no-U-turn rule hold exactly; a ban that runs through connecting roads is followed in copy states. The file is memory mapped: only the pages a search touches are read.
  *
- * File (little endian): "DMCORE03", counts (segments, points, ways, up arcs, down arcs, grid cells, grid entries,
+ * File (little endian): "DMCORE03" or "DMCORE04", counts (segments, points, ways, up arcs, down arcs, grid cells, grid entries,
  * cell size, copies), then the segment table (first point, way, search ms, real ms, directions | avoid flags), the points
  * (lat, lon, node id), way ids, the segment direction each copy state stands on, strongly connected part of each state and part sizes, the two arc tables
- * (first-arc index per state, then target, ms, middle state, flags), the moves allowed out of each state (target, search ms including the turn), and a grid
+ * (first-arc index per state, then target, ms, middle state, flags — in format 4 the middle state + 1 and the flags share
+ * one int: low 25 bits and top 7 bits), the moves allowed out of each state (target, search ms including the turn), and a grid
  * of the segments near each place.
  */
 public final class DmCoreEngine {
-    private static final int SEGMENT = 20, POINT = 16, ARC = 16;
+    private static final int SEGMENT = 20, POINT = 16;
+    /** Bytes per arc: 16 in format 3; 12 in format 4, where (middle + 1) and the avoid flags share one int. */
+    private final int arcBytes;
+    private final boolean packedArcs;
+    int arcTo(ByteBuffer a, int i) { return a.getInt(i * arcBytes); }
+    int arcWeight(ByteBuffer a, int i) { return a.getInt(i * arcBytes + 4); }
+    /** The middle state of a shortcut, or -1 for an original arc. */
+    int arcMid(ByteBuffer a, int i) { return packedArcs ? (a.getInt(i * arcBytes + 8) & 0x1FFFFFF) - 1 : a.getInt(i * arcBytes + 8); }
+    int arcFlags(ByteBuffer a, int i) { return packedArcs ? a.getInt(i * arcBytes + 8) >>> 25 : a.getInt(i * arcBytes + 12); }
     static final double SNAP_RADIUS_METRES = DmTileEngine.SNAP_RADIUS_METRES;
     /** An alternative may be this much slower than the best route, and share this much of its length. */
     static final double ALTERNATIVE_STRETCH = 1.25, ALTERNATIVE_SHARED = .7;
@@ -67,8 +76,10 @@ public final class DmCoreEngine {
             ByteBuffer head = channel.map(FileChannel.MapMode.READ_ONLY, 0, 44).order(ByteOrder.LITTLE_ENDIAN);
             byte[] magic = new byte[8];
             head.get(magic);
-            if (!"DMCORE03".equals(new String(magic, java.nio.charset.StandardCharsets.US_ASCII)))
-                throw new IOException("Unsupported routing core");
+            String format = new String(magic, java.nio.charset.StandardCharsets.US_ASCII);
+            if ("DMCORE04".equals(format)) { packedArcs = true; arcBytes = 12; }
+            else if ("DMCORE03".equals(format)) { packedArcs = false; arcBytes = 16; }
+            else throw new IOException("Unsupported routing core");
             segmentCount = head.getInt();
             int pointCount = head.getInt(), wayCount = head.getInt(), up = head.getInt(), down = head.getInt();
             cellCount = head.getInt();
@@ -87,9 +98,9 @@ public final class DmCoreEngine {
             int partCount = map(channel, at, 4).getInt(0);
             partSizes = map(channel, at, partCount * 4L);
             upFirst = map(channel, at, (states + 1L) * 4);
-            upArcs = map(channel, at, (long) up * ARC);
+            upArcs = map(channel, at, (long) up * arcBytes);
             downFirst = map(channel, at, (states + 1L) * 4);
-            downArcs = map(channel, at, (long) down * ARC);
+            downArcs = map(channel, at, (long) down * arcBytes);
             moveFirst = map(channel, at, (states + 1L) * 4);
             moveArcs = map(channel, at, moveFirst.getInt(states * 4) * 8L);
             cellKeys = map(channel, at, cellCount * 8L);
@@ -432,16 +443,16 @@ public final class DmCoreEngine {
             ByteBuffer arcs = forwards ? downArcs : upArcs, first = forwards ? downFirst : upFirst;
             boolean stalled = false;
             for (int i = first.getInt(state * 4), e = first.getInt(state * 4 + 4); i < e; i++) {
-                if ((arcs.getInt(i * ARC + 12) & avoid) != 0) continue;
-                Label higher = side.labels.get(arcs.getInt(i * ARC));
-                if (higher != null && higher.distance + arcs.getInt(i * ARC + 4) < label.distance) { stalled = true; break; }
+                if ((arcFlags(arcs, i) & avoid) != 0) continue;
+                Label higher = side.labels.get(arcTo(arcs, i));
+                if (higher != null && higher.distance + arcWeight(arcs, i) < label.distance) { stalled = true; break; }
             }
             if (stalled) continue;
             arcs = forwards ? upArcs : downArcs;
             first = forwards ? upFirst : downFirst;
             for (int i = first.getInt(state * 4), e = first.getInt(state * 4 + 4); i < e; i++) {
-                if ((arcs.getInt(i * ARC + 12) & avoid) != 0) continue;
-                side.offer(arcs.getInt(i * ARC), label.distance + arcs.getInt(i * ARC + 4), state, i);
+                if ((arcFlags(arcs, i) & avoid) != 0) continue;
+                side.offer(arcTo(arcs, i), label.distance + arcWeight(arcs, i), state, i);
             }
         }
         return f;
@@ -559,7 +570,7 @@ public final class DmCoreEngine {
     // ------------------------------------------------------------------ turning the answer back into roads
     private int arcBetween(ByteBuffer arcs, ByteBuffer first, int state, int target, int weight, int flags) {
         for (int i = first.getInt(state * 4), e = first.getInt(state * 4 + 4); i < e; i++)
-            if (arcs.getInt(i * ARC) == target && arcs.getInt(i * ARC + 4) == weight && arcs.getInt(i * ARC + 12) == flags) return i;
+            if (arcTo(arcs, i) == target && arcWeight(arcs, i) == weight && arcFlags(arcs, i) == flags) return i;
         return -1;
     }
 
@@ -573,14 +584,14 @@ public final class DmCoreEngine {
             int m = a[3];
             int[] first = null, second = null;
             for (int i = downFirst.getInt(m * 4), e = downFirst.getInt(m * 4 + 4); i < e && first == null; i++) {
-                if (downArcs.getInt(i * ARC) != a[0]) continue;
-                int w = downArcs.getInt(i * ARC + 4), fl = downArcs.getInt(i * ARC + 12);
+                if (arcTo(downArcs, i) != a[0]) continue;
+                int w = arcWeight(downArcs, i), fl = arcFlags(downArcs, i);
                 for (int f2 = 0; f2 < 64; f2++) {
                     if ((fl | f2) != a[4]) continue;
                     int j = arcBetween(upArcs, upFirst, m, a[1], a[2] - w, f2);
                     if (j < 0) continue;
-                    first = new int[]{a[0], m, w, downArcs.getInt(i * ARC + 8), fl};
-                    second = new int[]{m, a[1], a[2] - w, upArcs.getInt(j * ARC + 8), f2};
+                    first = new int[]{a[0], m, w, arcMid(downArcs, i), fl};
+                    second = new int[]{m, a[1], a[2] - w, arcMid(upArcs, j), f2};
                     break;
                 }
             }
@@ -605,12 +616,12 @@ public final class DmCoreEngine {
         if (label.parent <= -2) out.add(-2 - label.parent);
         if (label.parent == -1 && f.lead.containsKey(state)) out.addAll(f.lead.get(state));
         out.add(state);
-        for (int[] a : up) unpack(a[0], a[1], upArcs.getInt(a[2] * ARC + 4), upArcs.getInt(a[2] * ARC + 8), upArcs.getInt(a[2] * ARC + 12), out);
+        for (int[] a : up) unpack(a[0], a[1], arcWeight(upArcs, a[2]), arcMid(upArcs, a[2]), arcFlags(upArcs, a[2]), out);
         state = meet;
         label = f.backward.labels.get(state);
         while (label.arc >= 0) {
             int i = label.arc;
-            unpack(state, label.parent, downArcs.getInt(i * ARC + 4), downArcs.getInt(i * ARC + 8), downArcs.getInt(i * ARC + 12), out);
+            unpack(state, label.parent, arcWeight(downArcs, i), arcMid(downArcs, i), arcFlags(downArcs, i), out);
             state = label.parent;
             label = f.backward.labels.get(state);
         }

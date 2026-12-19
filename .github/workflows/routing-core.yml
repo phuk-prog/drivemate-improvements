@@ -36,7 +36,7 @@ jobs:
           sudo rm -rf /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
           sudo fallocate -l 12G /mnt/uk-swap && sudo chmod 600 /mnt/uk-swap && sudo mkswap /mnt/uk-swap && sudo swapon /mnt/uk-swap
           sudo apt-get update -qq && sudo apt-get install -y -qq osmium-tool libsqlite3-dev
-          pip install -q osmium==4.3.2
+          pip install -q osmium==4.3.2 numpy
           lscpu | grep 'Model name'; free -g; df -h /
       - name: Fetch the pinned UK map copy and its builder
         run: |
@@ -56,20 +56,22 @@ jobs:
           rm data/core.sqlite
           ls -l data/uk.dmcore* | tee out/sizes.txt
           sha256sum data/uk.dmcore data/uk.dmcore.ways | tee out/sha256.txt
-      - name: Compare with the published core (release 5)
+      - name: Format 4 back to format 3, to compare with the published core (release 5)
         run: |
+          head -c 8 data/uk.dmcore; echo
+          python3 tools/routing_core/convert_format.py data/uk.dmcore data/uk3.dmcore 3
+          ls -l data/uk3.dmcore | tee -a out/sizes.txt
           curl -sfL -o out/published.json https://github.com/phuk-prog/Drivemate-map/releases/download/routing-core-5-20261202T105716Z-7d3fb1d7c0d7/routing-core.json
           python3 - <<'PY' | tee out/compare.txt
           import json, hashlib, os
           pub = {f["name"]: f for f in json.load(open("out/published.json"))["files"]}
-          for name in ("uk.dmcore", "uk.dmcore.ways"):
-              path = "data/" + name
+          for name, path in (("uk.dmcore", "data/uk3.dmcore"), ("uk.dmcore.ways", "data/uk.dmcore.ways")):
               h = hashlib.sha256()
               with open(path, "rb") as fh:
                   for chunk in iter(lambda: fh.read(1 << 24), b""):
                       h.update(chunk)
               p = pub[name]
-              print(f"{name}: built {os.path.getsize(path)} bytes sha {h.hexdigest()[:16]} | published {p['bytes']} bytes sha {p['sha256'][:16]} | identical={h.hexdigest()==p['sha256']}")
+              print(f"{name} ({path}): built {os.path.getsize(path)} bytes sha {h.hexdigest()[:16]} | published {p['bytes']} bytes sha {p['sha256'][:16]} | identical={h.hexdigest()==p['sha256']}")
           PY
           cat out/compare.txt >> "$GITHUB_STEP_SUMMARY"
       - name: The hierarchy gives the same answer as a plain search
@@ -77,11 +79,24 @@ jobs:
           python3 -c 'import json;p=json.load(open("data/pairs.json"));json.dump([x for x in p if x["band"]=="short"][:100]+[x for x in p if x["band"]=="medium"][:25],open("data/check.json","w"))'
           CORE_HEAP=6g bash tools/routing_core/run.sh data/uk.dmcore data/check.json check | tee out/check.txt
           grep -q 'mismatches 0' out/check.txt
-      - name: Route the journeys at phone memory (192 MB)
+      - name: Route the journeys at phone memory (192 MB), format 4 and format 3
         run: |
           set -o pipefail
-          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk.dmcore data/pairs.json out/routes.json | tee out/routes.txt
-          tail -5 out/routes.txt >> "$GITHUB_STEP_SUMMARY"
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk.dmcore data/pairs.json out/routes4.json | tee out/routes4.txt
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/uk3.dmcore data/pairs.json out/routes3.json | tee out/routes3.txt
+          python3 - <<'PY' | tee out/same.txt
+          import json
+          def load(p):
+              return {r["id"]: {k: v for k, v in r.items() if not k.endswith("ms")} for r in json.load(open(p))["rows"]}
+          a, b = load("out/routes4.json"), load("out/routes3.json")
+          diff = [k for k in a if a[k] != b.get(k)]
+          t4 = [r["ms"] for r in json.load(open("out/routes4.json"))["rows"]]
+          t3 = [r["ms"] for r in json.load(open("out/routes3.json"))["rows"]]
+          print(f"journeys {len(a)}, routes differing between formats: {len(diff)} {diff[:5]}")
+          print(f"route time median ms: format 4 {sorted(t4)[len(t4)//2]}, format 3 {sorted(t3)[len(t3)//2]}")
+          raise SystemExit(1 if diff or len(a) != len(b) else 0)
+          PY
+          cat out/routes4.txt out/same.txt >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
