@@ -45,6 +45,22 @@ public final class PositionRunner {
         return out;
     }
 
+    /** Along-route tunnel ranges, from the trace's own tunnel seconds projected onto the route. */
+    static List<double[]> tunnelSpans(List<GeoMath.Point> path, List<Fix> fixes) {
+        List<double[]> spans = new ArrayList<>();
+        RouteProjectionIndex index = new RouteProjectionIndex(path);
+        double start = -1, last = -1;
+        for (Fix f : fixes) {
+            if (f.tunnel) {
+                double along = index.project(new GeoMath.Point(f.tlat, f.tlon)).alongMetres;
+                if (start < 0) start = along;
+                last = along;
+            } else if (start >= 0) { spans.add(new double[]{start, last}); start = -1; }
+        }
+        if (start >= 0) spans.add(new double[]{start, last});
+        return spans;
+    }
+
     static double offLine(List<GeoMath.Point> path, GeoMath.Point p) {
         double best = Double.POSITIVE_INFINITY;
         for (GeoMath.Point q : path) best = Math.min(best, GeoMath.distance(q, p));
@@ -67,6 +83,11 @@ public final class PositionRunner {
             List<Fix> fixes = read(p);
             LocationPipeline pipeline = new LocationPipeline();
             NavigationMatch matcher = new NavigationMatch(path);
+            RouteDeadReckoner bridge = new RouteDeadReckoner();
+            bridge.setRoute(path);
+            bridge.setTunnelSpans(tunnelSpans(path, fixes));
+            List<Double> estimateMisses = new ArrayList<>();
+            int gapSeconds = 0, estimated = 0;
             int counted = 0, placed = 0, confident = 0, offered = 0, rejected = 0;
             List<Double> misses = new ArrayList<>();
             long leftAt = -1, noticedAt = -1, tunnelEnd = -1, refoundAt = -1;
@@ -77,12 +98,19 @@ public final class PositionRunner {
                 boolean really = offLine(path, truth) <= ON_ROUTE_M;
                 if (leftAt < 0 && offLine(path, truth) > LEFT_M) leftAt = f.t;
                 if (f.tunnel) wasInTunnel = true;
-                if (!f.fix) continue;
+                if (!f.fix) {
+                    // No fix: what the app draws is the route dead reckoner's estimate, if it gives one.
+                    gapSeconds++;
+                    RouteDeadReckoner.Estimate e = bridge.estimate(1_000_000L + f.t * 1000);
+                    if (e != null && really) { estimated++; estimateMisses.add(GeoMath.distance(e.point, truth)); }
+                    continue;
+                }
                 if (wasInTunnel && tunnelEnd < 0) tunnelEnd = f.t;
                 long ms = 1_000_000L + f.t * 1000;
                 offered++;
                 FixQualityPolicy.Sample sample = new FixQualityPolicy.Sample(f.lat, f.lon, ms, (float) f.acc, true);
                 if (!pipeline.offer(sample, false).accepted) { rejected++; continue; }
+                bridge.onFix(new GeoMath.Point(f.lat, f.lon), (float) f.acc, ms, (float) f.speed, -1);
                 NavigationMatch.State st = matcher.match(new GeoMath.Point(f.lat, f.lon), (float) f.acc, (float) f.speed, f.bearing, ms);
                 if (st.confident) confident++;
                 if (really && Double.isFinite(st.progress.alongMetres)) {
@@ -103,6 +131,15 @@ public final class PositionRunner {
                     .append(",\"p95_m\":").append(misses.isEmpty() ? "null" : round(misses.get((int) (misses.size() * 0.95))));
             if (tunnelEnd >= 0) json.append(",\"tunnel_refind_s\":").append(refoundAt < 0 ? "null" : String.valueOf(refoundAt - tunnelEnd))
                     .append(",\"tunnel_worst_m\":").append(round(worstAfterTunnel));
+            if (gapSeconds > 0) {
+                Collections.sort(estimateMisses);
+                json.append(",\"gap_s\":").append(gapSeconds).append(",\"gap_estimated_s\":").append(estimated)
+                        .append(",\"gap_median_m\":").append(estimateMisses.isEmpty() ? "null" : round(estimateMisses.get(estimateMisses.size() / 2)))
+                        .append(",\"gap_worst_m\":").append(estimateMisses.isEmpty() ? "null" : round(estimateMisses.get(estimateMisses.size() - 1)));
+                System.out.println(name + ": no GPS for " + gapSeconds + " s, estimate shown for " + estimated + " s, median miss "
+                        + (estimateMisses.isEmpty() ? "-" : round(estimateMisses.get(estimateMisses.size() / 2))) + " m, worst "
+                        + (estimateMisses.isEmpty() ? "-" : round(estimateMisses.get(estimateMisses.size() - 1))) + " m");
+            }
             if (leftAt >= 0) json.append(",\"off_route_noticed_s\":").append(noticedAt < 0 ? "null" : String.valueOf(noticedAt - leftAt));
             json.append('}');
             System.out.println(name + ": placed " + round(100.0 * placed / Math.max(1, counted)) + "%, median "
