@@ -1,0 +1,70 @@
+name: Scorecard pilot
+on:
+  workflow_dispatch:
+  push:
+    branches: [stage0/scorecard]
+    paths: ['.github/workflows/scorecard-pilot.yml', 'tools/scorecard/emulator/navigation.py', 'tools/scorecard/emulator/run_app.sh', 'tools/scorecard/emulator/get_app.sh']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  pilot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [drivemate, osmand, organicmaps]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        if: matrix.app == 'drivemate'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Trace from the pinned map
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          run-id: 50479324675
+          github-token: ${{ github.token }}
+          name: sc-osrm
+          path: ref
+      - name: Prepare app
+        env:
+          APP: ${{ matrix.app }}
+        run: |
+          if [ "$APP" = drivemate ]; then
+            ./gradlew --no-daemon -q :app:assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk drivemate.apk
+            python3 tools/scorecard/fetch_core.py core
+          else
+            bash tools/scorecard/emulator/get_app.sh "$APP" city-clean
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Check navigation before a full replay
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          ram-size: 4096M
+          disk-size: 10G
+          disable-animations: true
+          script: MAX_SECONDS=60 bash tools/scorecard/emulator/run_app.sh ${{ matrix.app }} ref/traces/city-clean.csv emu-out
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: pilot-${{ matrix.app }}
+          path: |
+            emu-out/
+            !emu-out/logcat.txt
+            apps/version.txt
+          retention-days: 2
+      - name: Check the Java runner
+        if: always() && matrix.app == 'drivemate'
+        run: bash tools/scorecard/run_drivemate.sh core/uk.dmcore core/uk.dmcore.ways tools/scorecard/test_routes.json steps.json
