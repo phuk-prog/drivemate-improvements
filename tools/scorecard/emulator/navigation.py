@@ -90,7 +90,7 @@ def prepare(app, out, lat0, lon0, lat1, lon1):
             # Android's shell parses ampersands a second time unless the entire URI stays quoted.
             print(adb("shell", f"am start -W -a android.intent.action.VIEW -d '{uri}' -p {pkg}").decode(), flush=True)
         idle = 0
-        for i in range(36 if phase == "preview" else 15):
+        for i in range(90 if phase == "preview" else 24):
             adb("emu", "geo", "fix", lon0, lat0, "60", "12", "0")
             time.sleep(2)
             root = ui(out, phase)
