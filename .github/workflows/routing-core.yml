@@ -105,6 +105,50 @@ jobs:
           raise SystemExit(1 if diff or len(a) != len(b) else 0)
           PY
           cat out/routes4.txt out/same.txt >> "$GITHUB_STEP_SUMMARY"
+      - name: Same journeys on the published core (release 5)
+        run: |
+          set -o pipefail
+          rm -f data/uk3.dmcore
+          python3 - <<'PY'
+          import gzip, hashlib, json, urllib.request
+          base = "https://github.com/phuk-prog/Drivemate-map/releases/download/routing-core-5-20261202T105716Z-7d3fb1d7c0d7/"
+          f = next(x for x in json.load(open("out/published.json"))["files"] if x["name"] == "uk.dmcore")
+          h = hashlib.sha256()
+          with open("data/release5.dmcore", "wb") as out:
+              for part in f["parts"]:
+                  raw = urllib.request.urlopen(base + part["name"], timeout=300).read()
+                  assert hashlib.sha256(raw).hexdigest() == part["sha256"], part["name"]
+                  data = gzip.decompress(raw)
+                  h.update(data)
+                  out.write(data)
+          assert h.hexdigest() == f["sha256"], "release 5 core damaged"
+          print("release 5 core verified")
+          PY
+          CORE_HEAP=192m bash tools/routing_core/run.sh data/release5.dmcore data/pairs.json out/routes5.json | tee out/routes5.txt
+          python3 - <<'PY' | tee out/vs-release5.txt
+          import json
+          def load(p):
+              return {r["id"]: r for r in json.load(open(p))["rows"]}
+          new, old = load("out/routes4.json"), load("out/routes5.json")
+          keys = sorted(set(new) | set(old))
+          ignore = lambda r: {k: v for k, v in r.items() if not k.endswith("ms")}
+          same = [k for k in keys if k in new and k in old and ignore(new[k]) == ignore(old[k])]
+          only_new = [k for k in keys if k not in old or (old[k].get("error") and not new.get(k, {}).get("error"))]
+          only_old = [k for k in keys if k not in new or (new[k].get("error") and not old.get(k, {}).get("error"))]
+          diff = [k for k in keys if k not in same and k not in only_new and k not in only_old]
+          print(f"journeys {len(keys)}: identical {len(same)}, differ {len(diff)}, route only in new build {len(only_new)}, route only in release 5 {len(only_old)}")
+          def num(r, k):
+              v = r.get(k)
+              return v if isinstance(v, (int, float)) else None
+          for k in diff[:40]:
+              a, b = new[k], old[k]
+              fields = [f for f in sorted(set(a) | set(b)) if not f.endswith("ms") and a.get(f) != b.get(f)]
+              summary = ", ".join(f"{f}: {b.get(f)} -> {a.get(f)}" for f in fields if num(a, f) is not None or num(b, f) is not None)
+              print(f"  {k}: {summary or ', '.join(fields)}")
+          for k in only_old[:10]:
+              print(f"  {k}: release 5 found a route, new build did not ({new.get(k, {}).get('error')})")
+          PY
+          cat out/vs-release5.txt >> "$GITHUB_STEP_SUMMARY"
       - name: Publish the routing files (by hand only)
         if: github.event_name == 'workflow_dispatch' && inputs.publish
         env:
