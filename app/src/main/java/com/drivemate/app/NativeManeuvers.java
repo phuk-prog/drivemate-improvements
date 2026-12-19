@@ -67,7 +67,10 @@ final class NativeManeuvers {
                 RoundaboutExits.Result r=RoundaboutExits.count(ways,tags,details,i);
                 // The exit number must agree with the overall turn (a 1st exit is never a right turn).
                 double overall=r.exit>0?overallTurn(p,d,i,r.exitWayIndex):Double.NaN;
-                if(r.exit>0&&!RoundaboutExits.plausible(r.exit,overall))r=new RoundaboutExits.Result(0,-1);
+                // On a large gyratory (Eastville, Bristol: 4th exit after 230 m) the road bends so much that the overall
+                // turn says nothing about the exit number; there the counted exits stand on their own.
+                boolean gyratory=r.exit>0&&d[r.exitWayIndex]-d[i]>RoundaboutExits.GYRATORY_METRES;
+                if(r.exit>0&&!gyratory&&!RoundaboutExits.plausible(r.exit,overall))r=new RoundaboutExits.Result(0,-1);
                 // A roundabout split by an untagged stretch would be counted twice: no number then.
                 if(r.exit>0&&rejoinsRoundabout(ways,tags,d,r.exitWayIndex))r=new RoundaboutExits.Result(0,-1);
                 if(r.exit>0){exit=r.exit;refWay=tags.get(ways.get(r.exitWayIndex));target=road(refWay);

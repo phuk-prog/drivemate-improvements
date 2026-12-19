@@ -18,6 +18,8 @@ public final class RoundaboutExits {
 
     /** More exits than this and the instruction is too hard to follow by count. */
     public static final int MAX_EXIT = 6;
+    /** Distance round the roundabout beyond which the overall turn no longer checks the exit number. */
+    public static final double GYRATORY_METRES = 150;
 
     public static final class Result {
         /** 1-based exit number, or 0 when not known. */
