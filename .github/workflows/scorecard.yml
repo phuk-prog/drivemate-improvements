@@ -17,6 +17,9 @@ on:
         type: choice
         options: [quick, deep]
         default: quick
+      heap_at:
+        description: 'seconds into each drive to take the heap picture'
+        default: '240'
   pull_request:
   push:
     branches: [stage0/scorecard, stage1/stays-open]
@@ -188,7 +191,7 @@ jobs:
           ram-size: 4096M
           disk-size: 10G
           disable-animations: true
-          script: MAX_SECONDS=5400 bash tools/scorecard/emulator/run_app.sh drivemate ref/traces/${{ matrix.trace }}.csv emu-out
+          script: HEAP_AT=${{ inputs.heap_at || '240' }} MAX_SECONDS=5400 bash tools/scorecard/emulator/run_app.sh drivemate ref/traces/${{ matrix.trace }}.csv emu-out
       - name: Score the drive
         if: always()
         run: |
