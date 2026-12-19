@@ -59,6 +59,7 @@ def main():
     subprocess.run(["adb", "shell", "-T", f"run-as {driver} sh -c 'mkdir -p files && rm -f files/finished files/release && cat > files/trace.csv'"],
                    input=data, text=True, check=True)
     samples, shots = [], 0
+    heap_at, dumped = float(os.environ.get("HEAP_AT", "240")), False
     last = next(row for row in reversed(rows) if row["fix"] == "1")
     returned = False
     p = pid(pkg)
@@ -86,6 +87,13 @@ def main():
                     now = pid(pkg)
                     samples.append({"s": round(elapsed, 1), "running": bool(now), "pid_changed": bool(now and now != p),
                                     "pss_kb": pss_kb(pkg) if now else None, "cpu_s": cpu_seconds(now) if now else None})
+                if not dumped and elapsed >= heap_at and elapsed < len(rows) and pid(pkg):
+                    # One heap picture mid-drive: what fills the Java heap when memory climbs.
+                    adb("shell", "am", "dumpheap", pkg, "/data/local/tmp/app.hprof", timeout=120)
+                    time.sleep(8)
+                    adb("pull", "/data/local/tmp/app.hprof", os.path.join(out, "app.hprof"), timeout=300)
+                    adb("shell", "rm", "-f", "/data/local/tmp/app.hprof")
+                    dumped = True
                 if elapsed >= shots*120 and elapsed < len(rows):
                     name = f"shot{shots:03d}.png"
                     adb("shell", "screencap", "-p", "/data/local/tmp/" + name)

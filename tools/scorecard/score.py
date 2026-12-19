@@ -17,8 +17,11 @@ import sys
 
 from checks import COMPARISONS, ENGINES, ROUTES, TRACES, check_replay, check_rows, require
 from pathlib import Path
+from bisect import bisect_left
+from make_traces import dist
+from emulator.emulator_score import off_line
 SAMPLE_M, NEAR_M, SAME = 50.0, 20.0, 0.90
-TURNS = {"turn", "end of road", "fork", "on ramp", "off ramp", "roundabout", "rotary", "exit roundabout", "merge"}
+TURNS = {"turn", "end of road", "fork", "on ramp", "off ramp", "roundabout", "rotary", "merge"}
 
 
 def load(d, name):
@@ -97,26 +100,55 @@ def routing(d):
     return res, outliers
 
 
-def point_at(geometry, metres):
-    run = 0.0
+def path_line(row):
+    # Engines use different distance models. Place each offset on its own polyline using
+    # that engine's total distance. Otherwise the drift on the M4 can exceed 150 metres.
+    geometry = row["geometry"]
+    along = [0.0]
     for a, b in zip(geometry, geometry[1:]):
-        k = math.cos(math.radians(a[0]))
-        seg = math.hypot((b[0] - a[0]) * 110540, (b[1] - a[1]) * 111320 * k)
-        if run + seg >= metres and seg > 0:
-            t = (metres - run) / seg
-            return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]
-        run += seg
-    return geometry[-1]
+        along.append(along[-1] + dist(a, b))
+    require(along[-1] > 0 and row["distance_m"] > 0, "Zero length test route")
+    return [(p, m * row["distance_m"] / along[-1]) for p, m in zip(geometry, along)]
+
+
+def point_at(line, metres):
+    i = bisect_left(line, metres, key=lambda x: x[1])
+    if i == 0 or i == len(line):
+        return line[0 if i == 0 else -1][0]
+    a, b = line[i-1], line[i]
+    t = (metres-a[1]) / (b[1]-a[1])
+    return [v+(w-v)*t for v, w in zip(a[0], b[0])]
+
+
+def shared_turns(steps, line, other):
+    # A nearby crossing alone is insufficient. Check both approach and departure as well.
+    return [point_at(line, s["at_m"]) for s in steps
+            if all(off_line(point_at(line, s["at_m"] + d), other) <= NEAR_M for d in (0, -60, 60))]
+
+
+def aligned(a, b):
+    """Number of ordered one-to-one pairs of turn locations within 40 metres."""
+    prev = [0] * (len(b) + 1)
+    for p in a:
+        cur = [0]
+        for j, q in enumerate(b):
+            cur.append(max(prev[j+1], cur[j], prev[j] + int(dist(p, q) <= 40)))
+        prev = cur
+    return prev[-1]
 
 
 def is_turn(engine, s):
     t = str(s.get("type", "")).lower().replace("_", " ")
+    if t in ("exit roundabout", "exit rotary", "roundabout exit"):
+        return False
+    if t.startswith("roundabout") or t == "rotary":
+        return True
     if engine == "drivemate":
         return not any(w in t for w in ("continue", "destination", "depart", "arrive", "straight"))
     if engine == "valhalla":
         return not any(w in t for w in ("depart", "arrive", "becomes", "continue", "stay straight", "exit roundabout"))
     if engine == "osrm":
-        return t in TURNS and s.get("modifier") != "straight" or t == "roundabout"
+        return t in TURNS and s.get("modifier") != "straight"
     return t not in ("straight", "arrive", "via")
 
 
@@ -127,21 +159,26 @@ def guidance(d):
     require(set(dm) == set(ROUTES), "Incomplete DriveMate guidance")
     out = {}
     for rid, r in dm.items():
+        dsteps = [s for s in r.get("steps", []) if is_turn("drivemate", s)]
         row = {"drivemate": {"ok": r.get("ok"), "distance_m": round(r.get("distance_m", 0)),
-                             "turns": sum(is_turn("drivemate", s) for s in r.get("steps", [])),
-                             "roundabout_exits": [s["exit"] for s in r.get("steps", []) if s.get("exit")]}}
-        dpts = [(point_at(r["geometry"], s["at_m"]), s) for s in r.get("steps", []) if is_turn("drivemate", s)] if r.get("ok") else []
+                             "turns": len(dsteps), "roundabout_exits": [s["exit"] for s in dsteps if s.get("exit")]}}
+        if not r.get("ok"):
+            out[rid] = row
+            continue
+        dline = path_line(r)
         for e in ENGINES:
-            er = (load(d, f"{e}_steps.json") or {}).get(rid)
-            if not er or not er.get("ok"):
+            er = load(d, f"{e}_steps.json")[rid]
+            if not er.get("ok"):
                 continue
-            epts = [(point_at(er["geometry"], s["at_m"]), s) for s in er.get("steps", []) if is_turn(e, s)]
-            same = overlap(r["geometry"], er["geometry"]) if r.get("ok") else 0
-            near = lambda p, pts: any(math.hypot((p[0] - q[0]) * 110540, (p[1] - q[1]) * 69000) <= 40 for q, _ in pts)
-            row[e] = {"distance_m": round(er["distance_m"]), "same_route": round(same, 3), "turns": len(epts),
-                      "roundabout_exits": [s["exit"] for s in er.get("steps", []) if s.get("exit")],
-                      "missed_by_drivemate": sum(not near(p, dpts) for p, _ in epts),
-                      "extra_in_drivemate": sum(not near(p, epts) for p, _ in dpts)}
+            esteps = [s for s in er["steps"] if is_turn(e, s)]
+            eline = path_line(er)
+            dpts = shared_turns(dsteps, dline, eline)
+            epts = shared_turns(esteps, eline, dline)
+            count = aligned(dpts, epts)
+            row[e] = {"distance_m": round(er["distance_m"]), "same_route": round(overlap(r["geometry"], er["geometry"]), 3),
+                      "turns": len(esteps), "roundabout_exits": [s["exit"] for s in esteps if s.get("exit")],
+                      "reference_shared": len(epts), "drivemate_shared": len(dpts), "paired": count,
+                      "missed_by_drivemate": len(epts)-count, "extra_in_drivemate": len(dpts)-count}
         out[rid] = row
     return out
 
@@ -329,7 +366,8 @@ def main():
 
     md += ["## 3. Does it tell me what to do?", ""]
     if card["guidance"]:
-        md += ["| Route | Engine | Distance | Same road as DriveMate | Turns | Roundabout exits | Turns DriveMate missed | Extra turns in DriveMate |",
+        md += ["Turn locations are paired once within 40 m on shared approaches and departures. Counts do not judge wording or instruction correctness.", "",
+               "| Route | Engine | Distance | Same road as DriveMate | Turns | Roundabout exits | Unpaired reference / shared | Unpaired DriveMate / shared |",
                "| --- | --- | --- | --- | --- | --- | --- | --- |"]
         for rid, row in card["guidance"].items():
             dmr = row["drivemate"]
@@ -337,7 +375,7 @@ def main():
             for e in ENGINES:
                 if e in row:
                     x = row[e]
-                    md.append(f"| | {e} | {x['distance_m']} m | {round(100 * x['same_route'])}% | {x['turns']} | {x['roundabout_exits']} | {x['missed_by_drivemate']} | {x['extra_in_drivemate']} |")
+                    md.append(f"| | {e} | {x['distance_m']} m | {round(100 * x['same_route'])}% | {x['turns']} | {x['roundabout_exits']} | {x['missed_by_drivemate']} / {x['reference_shared']} | {x['extra_in_drivemate']} / {x['drivemate_shared']} |")
     spoken = [(t, p) for t, v in sorted(mine.items()) for p in ((v.get("drive") or {}).get("prompts") or []) if p.get("metres_before") is not None]
     if spoken:
         md += ["", "Confirmed voice playback and estimated distance to the next original route instruction", ""]
@@ -388,16 +426,17 @@ def main():
     open(os.path.join(out, "scorecard.md"), "w").write("\n".join(md))
 
     fixes = ["# Gaps to fix, worst first", "", "## Routes where every comparison engine agrees and DriveMate differs", ""]
-    fixes += [f"- {o['id']} ({o['band']}): DriveMate {o['drivemate_m']} m vs {o['engines_m']} m (+{o['extra_pct']}%), from {o['o']} to {o['d']}" for o in outliers[:100]] or ["- none"]
+    fixes += [f"- {o['id']} ({o['band']}): DriveMate {o['drivemate_m']} m vs {o['engines_m']} m ({o['extra_pct']:+.1f}%), from {o['o']} to {o['d']}" for o in outliers[:100]] or ["- none"]
     if card["guidance"]:
-        fixes += ["", "## Turns the comparison engines give and DriveMate does not", ""]
+        fixes += ["", "## Unpaired turn locations on shared roads", ""]
         for rid, row in card["guidance"].items():
             for e in ENGINES:
                 if e in row and row[e]["missed_by_drivemate"]:
-                    fixes.append(f"- {rid}: {row[e]['missed_by_drivemate']} turns from {e} with no DriveMate instruction within 40 m")
+                    fixes.append(f"- {rid}: {row[e]['missed_by_drivemate']} unpaired turns from {e} on shared roads")
     open(os.path.join(out, "fixes.md"), "w").write("\n".join(fixes) + "\n")
     worse = gate(card, floors_path, out)
-    status = "All required measurements are within their floors." if floors_path and load(".", floors_path) else "Baseline run. No floors set yet."
+    baseline = floors_path and Path(floors_path).exists() and json.loads(Path(floors_path).read_text())
+    status = "All required measurements are within their floors." if baseline else "Baseline run. No floors set yet."
     gate_md = ["", "## Gate", ""] + ([f"- {w}" for w in worse] or [status])
     open(os.path.join(out, "scorecard.md"), "a").write("\n".join(gate_md) + "\n")
     print("\n".join(md + gate_md))
