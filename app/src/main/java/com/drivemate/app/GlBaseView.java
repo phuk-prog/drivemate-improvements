@@ -267,7 +267,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
     private void request(List<NativeMapScene.Shape> group, int priority) {
         synchronized (lock) {
             if (disposed) return;
-            GlTessellator.Mesh[] kept = cpu.get(group);
+            GlTessellator.Mesh[] kept = cpu.get(cacheKey(group));
             if (kept != null) { putReadyLocked(group, kept); requestRender(); return; }
             GlTessellator.Mesh[] finished = ready.get(group);
             if (finished != null && finished[0].complete) return;
@@ -331,6 +331,18 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
     static final int FILLS_LATER = 3;
     /** Tiles whose roads are on screen and whose fills are still to come. */
     private final Set<Object> roadsOnly = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+
+    /**
+     * What the mesh caches are keyed by: a display tile's interned content key, so a cached mesh never keeps that
+     * tile's decoded shapes in memory (they were 100+ MB on a city drive); any other group stands for itself.
+     */
+    static Object cacheKey(Object group) {
+        if (group instanceof NativeTileSource.TileGroup) {
+            String key = ((NativeTileSource.TileGroup) group).meshKey;
+            if (key != null) return key;
+        }
+        return group;
+    }
 
     private static long meshBytes(GlTessellator.Mesh[] meshes) {
         return (long) meshes[0].bytes() + meshes[1].bytes();
@@ -396,9 +408,10 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             if(disposed||pending.get(group)!=job)return false;
             pending.remove(group);roadsOnly.remove(group);tileJobs=pending.size();
             long bytes=meshBytes(built);
-            long budget=resources.cacheBytes(maxMeshBytes);
+            // CPU copies are only for re-upload after a lost GL context (the disk cache covers the rest): half budget.
+            long budget=resources.cacheBytes(maxMeshBytes/2);
             if(bytes<=budget){
-                GlTessellator.Mesh[] old=cpu.put(group,built);
+                GlTessellator.Mesh[] old=cpu.put(cacheKey(group),built);
                 cpuMeshBytes+=bytes-(old==null?0:meshBytes(old));
                 Iterator<Map.Entry<Object,GlTessellator.Mesh[]>> it=cpu.entrySet().iterator();
                 while((cpu.size()>resources.cacheCount(maxMeshes+60)||cpuMeshBytes>budget)&&it.hasNext()){
@@ -591,7 +604,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             if (exactArea != null) exactGroups.addAll(f.scene.groups != null ? f.scene.groups : chunks(f.scene));
             boolean exactReady = exactArea != null;
             for (List<NativeMapScene.Shape> g : groups) {
-                Gpu[] m = meshes.get(g);
+                Gpu[] m = meshes.get(cacheKey(g));
                 if (m == null) {
                     if (exactGroups.contains(g) && tileWhere(f.camera, g) == ON_SCREEN) exactReady = false;
                     if(tileWhere(f.camera,g)==ON_SCREEN)missingVisible.add(g);
@@ -599,7 +612,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
                     continue;
                 }
                 if(!m[0].mesh.complete)unfinished.add(g);
-                if (onScreen(f.camera, m[0].mesh)) { visible.add(m); visibleKeys.add(g); }
+                if (onScreen(f.camera, m[0].mesh)) { visible.add(m); visibleKeys.add(cacheKey(g)); }
             }
             int waiting=missingVisible.size();
             if(waiting>1)missingVisible.sort(java.util.Comparator.comparingDouble(g->distanceToGroup(f.camera,g)));
@@ -819,7 +832,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             IdentityHashMap<Object, Integer> priorities = new IdentityHashMap<>();
             for (List<NativeMapScene.Shape> group : groups) priorities.put(group, tileWhere(camera, group));
             done.sort(java.util.Comparator.comparingInt(e -> priorities.getOrDefault(e.getKey(), AHEAD)
-                    + (e.getValue()[0].complete && meshes.containsKey(e.getKey()) ? FILLS_LATER : 0)));
+                    + (e.getValue()[0].complete && meshes.containsKey(cacheKey(e.getKey())) ? FILLS_LATER : 0)));
             long started = System.nanoTime();
             for (int i = 0; i < done.size(); i++) {
                 if (improvements && i > 0 && System.nanoTime() - started > UPLOAD_BUDGET_NS) {
@@ -833,7 +846,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
                     break;
                 }
                 Map.Entry<Object, GlTessellator.Mesh[]> e = done.get(i);
-                Gpu[] old = meshes.get(e.getKey());
+                Gpu[] old = meshes.get(cacheKey(e.getKey()));
                 // A tile already drawn is replaced only by its finished version (roads first, then fills).
                 if (old != null && (old[0].mesh.complete || !e.getValue()[0].complete)) continue;
                 Gpu[] g = {upload(e.getValue()[0]), upload(e.getValue()[1])};
@@ -843,7 +856,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
                     release(old[0]); release(old[1]);
                 }
                 residentMeshBytes += meshBytes(e.getValue());
-                meshes.put(e.getKey(), g);
+                meshes.put(cacheKey(e.getKey()), g);
             }
         }
 
@@ -851,7 +864,7 @@ final class GlBaseView extends GLSurfaceView implements NativeMapView.GpuBase {
             int limit=resources.cacheCount(maxMeshes);long budget=resources.cacheBytes(maxMeshBytes);
             if (meshes.size() <= limit && residentMeshBytes <= budget) return;
             Set<Object> inUse = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-            inUse.addAll(inUseList);
+            for (Object g : inUseList) inUse.add(cacheKey(g));
             inUse.addAll(shownKeys);
             Iterator<Map.Entry<Object, Gpu[]>> it = meshes.entrySet().iterator();
             // Visible/current tiles are protected: this is a soft residency budget, not a hard cap.
