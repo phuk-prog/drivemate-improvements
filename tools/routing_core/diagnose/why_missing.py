@@ -76,5 +76,8 @@ def diagnose(cut, full, ids, work):
 
 
 if __name__ == "__main__":
+    from conditions import candidates
     with tempfile.TemporaryDirectory() as tmp:
-        diagnose(sys.argv[1], sys.argv[2], set(map(int, Path(sys.argv[3]).read_text().split())), Path(tmp))
+        sample = set(map(int, Path(sys.argv[3]).read_text().split()))
+        ids = sample | candidates(sys.argv[1], export.weather_only)
+        diagnose(sys.argv[1], sys.argv[2], ids, Path(tmp))
