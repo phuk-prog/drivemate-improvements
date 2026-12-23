@@ -9,6 +9,10 @@
 //  - A move from one segment to the next costs a little more the more awkward it is (see turnCost). This steers the
 //    search only; the travel time reported to the driver is the roads' own.
 // File layout: see DmCoreEngine.java.
+//
+// Small updates: --order writes the order the states were contracted in, and --follow OLD.dmcore OLD.order contracts
+// the roads that were there before in that same order. The hierarchy then changes only near roads that changed, so the
+// phone can be sent the difference (dm_core_delta in drivemate-app) instead of the whole file.
 #include <sqlite3.h>
 #include <algorithm>
 #include <functional>
@@ -172,9 +176,102 @@ static void add(vector<Arc> &list, const Arc &a) {
     list.push_back(a);
 }
 
+// ---------------------------------------------------------------- following the order of an earlier build
+// What a state is, whatever number a build gives it: where it starts, where it ends and the road it is on.
+struct Name { int64_t from, to, way; };
+static uint64_t mix(uint64_t h, uint64_t v) { h ^= v + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); return h * 0xff51afd7ed558ccdull; }
+static uint64_t nameKey(const Name &n) { return mix(mix(mix(1, (uint64_t)n.from), (uint64_t)n.to), (uint64_t)n.way); }
+
+struct Followed {
+    vector<Name> name;        // per state
+    vector<uint64_t> key;     // per state; a copy's key also says which moves it allows
+    vector<uint32_t> rank;
+};
+
+static vector<uint8_t> whole(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { fprintf(stderr, "cannot read %s\n", path); exit(1); }
+    fseek(f, 0, SEEK_END);
+    vector<uint8_t> data(ftell(f));
+    rewind(f);
+    if (fread(data.data(), 1, data.size(), f) != data.size()) { fprintf(stderr, "cannot read %s\n", path); exit(1); }
+    fclose(f);
+    return data;
+}
+
+static uint64_t copyKey(uint64_t base, vector<uint64_t> &targets) {
+    std::sort(targets.begin(), targets.end());
+    uint64_t h = mix(2, base);
+    for (uint64_t t : targets) h = mix(h, t);
+    return h;
+}
+
+// The states of a published core (format 4) with the order it was built in.
+static Followed followed(const char *corePath, const char *orderPath) {
+    Followed out;
+    FILE *f = fopen(corePath, "rb");
+    if (!f) { fprintf(stderr, "cannot read %s\n", corePath); exit(1); }
+    auto get = [&](void *to, size_t n) { if (fread(to, 1, n, f) != n) { fprintf(stderr, "old core is incomplete\n"); exit(1); } };
+    auto skip = [&](uint64_t n) { fseeko(f, (off_t)n, SEEK_CUR); };
+    char magic[8]; get(magic, 8);
+    if (memcmp(magic, "DMCORE04", 8)) { fprintf(stderr, "only a format 4 core can be followed\n"); exit(1); }
+    uint32_t h[12]; get(h, 48);
+    uint64_t nc = h[0], np = h[1], nw = h[2], nf = h[3], nb = h[4], nx = h[8], ns = nc * 2 + nx;
+    vector<uint32_t> seg((nc + 1) * 5), base(nx), first(ns + 1);
+    get(seg.data(), seg.size() * 4);
+    vector<int64_t> pointNode(np), ways(nw);
+    for (uint64_t i = 0; i < np; i++) {
+        uint8_t p[12]; get(p, 12);
+        uint64_t lo; uint32_t hi; memcpy(&lo, p, 8); memcpy(&hi, p + 8, 4);
+        pointNode[i] = (int64_t)((lo >> 48) | ((uint64_t)hi << 16));
+    }
+    get(ways.data(), nw * 8);
+    if (nx) get(base.data(), nx * 4);
+    skip(ns * 4);
+    uint32_t parts; get(&parts, 4); skip((uint64_t)parts * 4);
+    skip((ns + 1) * 4 + nf * 12);
+    skip((ns + 1) * 4 + nb * 12);
+    get(first.data(), (ns + 1) * 4);
+    out.name.resize(ns); out.key.resize(ns);
+    for (uint64_t c = 0; c < nc; c++) {
+        int64_t a = pointNode[seg[c * 5]], b = pointNode[seg[(c + 1) * 5] - 1], w = ways[seg[c * 5 + 1]];
+        out.name[c * 2] = {a, b, w}; out.name[c * 2 + 1] = {b, a, w};
+        for (int d = 0; d < 2; d++) out.key[c * 2 + d] = nameKey(out.name[c * 2 + d]);
+    }
+    vector<uint32_t> moves((uint64_t)first[ns] * 2);
+    get(moves.data(), moves.size() * 4);
+    fclose(f);
+    vector<uint64_t> targets;
+    for (uint64_t i = 0; i < nx; i++) {
+        uint64_t s = nc * 2 + i;
+        targets.clear();
+        for (uint32_t k = first[s]; k < first[s + 1]; k++) {
+            uint32_t t = moves[k * 2];
+            targets.push_back(out.key[t < nc * 2 ? t : base[t - nc * 2]] + (t < nc * 2 ? 0 : 1));
+        }
+        out.name[s] = out.name[base[i]];
+        out.key[s] = copyKey(out.key[base[i]], targets);
+    }
+    vector<uint8_t> order = whole(orderPath);
+    if (order.size() != 16 + ns * 4 || memcmp(order.data(), "DMORDER1", 8)) { fprintf(stderr, "the order is not this core's\n"); exit(1); }
+    out.rank.resize(ns);
+    memcpy(out.rank.data(), order.data() + 16, ns * 4);
+    return out;
+}
+
 int main(int argc, char **argv) {
-    if (argc != 3 && !(argc == 4 && std::string(argv[3]) == "--format3")) {
-        fprintf(stderr, "usage: build_core ROADS.sqlite OUT.dmcore [--format3]\n"); return 2;
+    bool format3 = false, usage = argc < 3;
+    const char *orderOut = nullptr, *followCore = nullptr, *followOrder = nullptr;
+    for (int i = 3; i < argc; i++) {
+        std::string a = argv[i];
+        if (a == "--format3") format3 = true;
+        else if (a == "--order" && i + 1 < argc) orderOut = argv[++i];
+        else if (a == "--follow" && i + 2 < argc) { followCore = argv[i + 1]; followOrder = argv[i + 2]; i += 2; }
+        else usage = true;
+    }
+    if (usage) {
+        fprintf(stderr, "usage: build_core ROADS.sqlite OUT.dmcore [--format3] [--order OUT.order] [--follow OLD.dmcore OLD.order]\n");
+        return 2;
     }
     began = now();
     if (sqlite3_open_v2(argv[1], &db, SQLITE_OPEN_READONLY, 0) != SQLITE_OK) return 1;
@@ -642,19 +739,79 @@ int main(int argc, char **argv) {
     typedef std::pair<int, uint32_t> P;
     std::priority_queue<P, vector<P>, std::greater<P>> order;
     vector<Short> buf;
+    vector<uint32_t> fixed;      // states in the order of the earlier build, contracted after the ones it did not have
+    vector<char> isFixed(ns, 0);
+    if (followCore) {
+        Followed old = followed(followCore, followOrder);
+        auto nameOf = [&](uint32_t s) {
+            if (s >= ns0) s = baseOf[s - ns0];
+            return Name{nodeId[vertex(s, 0)], nodeId[vertex(s, chains[s >> 1].n - 1)], wayId[chains[s >> 1].way]};
+        };
+        vector<uint64_t> key(ns);
+        for (uint32_t s = 0; s < ns0; s++) key[s] = nameKey(nameOf(s));
+        vector<uint64_t> targets;
+        for (uint32_t s = ns0; s < ns; s++) {
+            targets.clear();
+            for (uint32_t k = moveFirst[s]; k < moveFirst[s + 1]; k++) {
+                uint32_t t = moveTo[k].first;
+                targets.push_back(key[t < ns0 ? t : baseOf[t - ns0]] + (t < ns0 ? 0 : 1));
+            }
+            key[s] = copyKey(key[baseOf[s - ns0]], targets);
+        }
+        vector<uint32_t> rankOf(ns, UINT32_MAX);
+        vector<char> taken(old.key.size(), 0);
+        // Pairs new states with old ones of the same key, in file order where a key repeats.
+        auto pair = [&](const std::function<uint64_t(uint32_t)> &ofNew, const std::function<uint64_t(uint32_t)> &ofOld, bool share) {
+            vector<std::pair<uint64_t, uint32_t>> a, b;
+            for (uint32_t s = 0; s < ns; s++) if (rankOf[s] == UINT32_MAX) a.push_back({ofNew(s), s});
+            for (uint32_t s = 0; s < old.key.size(); s++) if (!taken[s]) b.push_back({ofOld(s), s});
+            std::sort(a.begin(), a.end()); std::sort(b.begin(), b.end());
+            size_t j = 0, made = 0;
+            for (size_t i = 0; i < a.size(); i++) {
+                while (j < b.size() && b[j].first < a[i].first) j++;
+                if (j == b.size()) break;
+                if (b[j].first != a[i].first) continue;
+                rankOf[a[i].second] = old.rank[b[j].second];
+                taken[b[j].second] = 1;
+                made++;
+                if (!share) j++;
+            }
+            return made;
+        };
+        size_t same = pair([&](uint32_t s) { return key[s]; }, [&](uint32_t s) { return old.key[s]; }, false);
+        // A road that was cut in two, or whose id changed, keeps the importance of the piece it came from.
+        auto part = [&](int what) {
+            auto k = [what](const Name &n) {
+                return what == 0 ? mix(mix(3, n.from), n.to) : what == 1 ? mix(mix(4, n.from), n.way) : mix(mix(5, n.to), n.way);
+            };
+            return pair([&, k](uint32_t s) { return k(nameOf(s)); }, [&, k](uint32_t s) { return k(old.name[s]); }, true);
+        };
+        size_t near = part(0); near += part(1); near += part(2);
+        for (uint32_t s = 0; s < ns; s++) if (rankOf[s] != UINT32_MAX) { fixed.push_back(s); isFixed[s] = 1; }
+        std::sort(fixed.begin(), fixed.end(), [&](uint32_t a, uint32_t b) { return rankOf[a] != rankOf[b] ? rankOf[a] < rankOf[b] : a < b; });
+        say("following the earlier order: same " + std::to_string(same) + ", pieces " + std::to_string(near) +
+            ", new " + std::to_string(ns - fixed.size()));
+    }
+    size_t nextFixed = 0;
     for (uint32_t v = 0; v < ns; v++) {
+        if (isFixed[v]) continue;
         order.push({priority(v, buf), v});
         if (v % 2000000 == 0) say("ordering " + std::to_string(v));
     }
     say("contracting");
     uint32_t done = 0;
     size_t added = 0;
-    while (!order.empty()) {
-        uint32_t v = order.top().second;
-        order.pop();
-        if (rank_[v] != UINT32_MAX) continue;
-        int p = priority(v, buf);
-        if (!order.empty() && p > order.top().first) { order.push({p, v}); continue; }
+    while (!order.empty() || nextFixed < fixed.size()) {
+        uint32_t v;
+        if (!order.empty()) {
+            v = order.top().second;
+            order.pop();
+            if (rank_[v] != UINT32_MAX) continue;
+            int p = priority(v, buf);
+            if (!order.empty() && p > order.top().first) { order.push({p, v}); continue; }
+        } else {
+            v = fixed[nextFixed++];
+        }
         size_t left = ns - done;
         shortcuts(v, buf, left < 20000 ? 2000 : left < 200000 ? 600 : 150);
         rank_[v] = done++;
@@ -736,7 +893,7 @@ int main(int argc, char **argv) {
     //  - a point is 12 bytes: latitude and longitude as 24-bit offsets (micro-degrees) from a base stored after the
     //    counts, then the node id in 48 bits.
     // It is written only when every state, flag, coordinate and node id fits; otherwise format 3 is written.
-    bool packed = ns + 1 < (1u << 25) && !(argc > 3 && std::string(argv[3]) == "--format3");
+    bool packed = ns + 1 < (1u << 25) && !format3;
     for (int side = 0; side < 2 && packed; side++)
         for (const auto &list : side ? upB : upF) for (const Arc &a : list) if (a.flags >= 128) { packed = false; break; }
     int32_t baseLat = INT32_MAX, baseLon = INT32_MAX, topLat = INT32_MIN, topLon = INT32_MIN;
@@ -813,6 +970,14 @@ int main(int argc, char **argv) {
     for (uint32_t k : cellSeg) u32(k);
     long bytes = ftell(o);
     if (fclose(o)) return 1;
+    if (orderOut) {
+        FILE *f = fopen(orderOut, "wb");
+        if (!f) return 1;
+        uint64_t n = ns;
+        fwrite("DMORDER1", 1, 8, f); fwrite(&n, 8, 1, f);
+        for (uint32_t st : seq) fwrite(&rank_[st], 4, 1, f);
+        if (fclose(f)) return 1;
+    }
     say("written " + std::to_string(bytes / 1000000) + " MB, arcs up " + std::to_string(nf) + " down " + std::to_string(nb));
     return 0;
 }
